@@ -55,6 +55,7 @@ async def inspect_image(file: UploadFile = File(...)):
     try:
         with Image.open(BytesIO(contents)) as image:
             image_format = image.format
+            width, height = image.size
 
             if image_format not in ALLOWED_FORMATS:
                 raise HTTPException(
@@ -69,8 +70,8 @@ async def inspect_image(file: UploadFile = File(...)):
             "message": "Image inspected successfully",
             "filename": file.filename,
             "format": image_format,
-            "width": image.width,
-            "height": image.height,
+            "width": width,
+            "height": height,
             "size_bytes": len(contents),
             "protection_applied": False
         }

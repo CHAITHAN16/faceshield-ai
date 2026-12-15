@@ -4,3 +4,7 @@ python-multipart==0.0.33
 pillow==13.0.0
 opencv-python==5.0.0.93
 numpy==2.4.6
+
+# Development and test dependencies
+pytest==8.3.5
+httpx2==2.18.1
