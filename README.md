@@ -15,3 +15,4 @@ The monitor watches for a configurable quiet period (20 seconds by default) and 
 For a dry run, use `.\scripts\auto-git.ps1 -DryRun`. This detects completed batches and runs checks, but does not stage, commit, or push. Stop the monitor at any time by creating `.auto-git/STOP`; it exits without processing further batches. Remove that marker to start it again.
 
 Use `-QuietSeconds 45` to change the quiet period and `-PollSeconds 3` to change polling. Successful processing requires branch `main`, remote `origin`, passing backend/frontend checks where applicable, safe staged content, and a remote branch that can be fast-forwarded. Failed checks or an unsafe/diverged remote leave changes and any created local commit in place and do not force push.
+Automatic Git publishing workflow verification.
