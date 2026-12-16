@@ -13,3 +13,16 @@ build/
 
 .venv/
 
+# Automatic Git monitor state and generated test/build artifacts
+.auto-git/
+.auto-git/**
+!.auto-git/.keep
+.pytest_cache/
+**/.pytest_cache/
+**/__pycache__/
+**/node_modules/
+**/.next/
+**/dist/
+**/build/
+coverage/
+

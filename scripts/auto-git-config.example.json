@@ -1,0 +1,14 @@
+{
+  "quietSeconds": 20,
+  "pollSeconds": 2,
+  "branch": "main",
+  "remote": "origin",
+  "backendTest": {
+    "executable": "python",
+    "arguments": ["-m", "pytest", "backend/tests", "-q"]
+  },
+  "frontendBuild": {
+    "executable": "npm",
+    "arguments": ["run", "build"]
+  }
+}
