@@ -1,0 +1,18 @@
+{
+  "quietSeconds": 20,
+  "pollSeconds": 2,
+  "branch": "main",
+  "remote": "origin",
+  "backendTest": {
+    "executable": "./backend/.venv/bin/python",
+    "arguments": ["-m", "pytest", "backend/tests", "-q"]
+  },
+  "frontendLint": {
+    "executable": "npm",
+    "arguments": ["run", "lint"]
+  },
+  "frontendBuild": {
+    "executable": "npm",
+    "arguments": ["run", "build"]
+  }
+}

@@ -12,10 +12,12 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $StateDir = Join-Path $RepoRoot '.auto-git'
 $StopFile = Join-Path $StateDir 'STOP'
 $CompleteFile = Join-Path $StateDir 'TASK-COMPLETE'
+$TaskPathsFile = Join-Path $StateDir 'TASK-PATHS'
 $LogFile = Join-Path $StateDir 'auto-git.log'
 $Config = [ordered]@{
     quietSeconds = 20; pollSeconds = 2; branch = 'main'; remote = 'origin'
-    backendTest = @{ executable = 'python'; arguments = @('-m','pytest','backend/tests','-q') }
+    backendTest = @{ executable = $(if ($IsWindows) { 'python' } else { './backend/.venv/bin/python' }); arguments = @('-m','pytest','backend/tests','-q') }
+    frontendLint = @{ executable = 'npm'; arguments = @('run','lint') }
     frontendBuild = @{ executable = 'npm'; arguments = @('run','build') }
 }
 if (-not $ConfigPath) { $ConfigPath = Join-Path $PSScriptRoot 'auto-git-config.json' }
@@ -32,6 +34,13 @@ $SecretName = '(?i)(^|/)(\.env(?:\..*)?|[^/]*(credential|secret|token|private[-_
 $PrivateName = '(?i)(^|/)(private|personal|dataset|datasets|photos?|images?)(/|$)|\.(jpg|jpeg|png|webp|heic|raw|tif|tiff|bmp|gif|avif|dng|zip|7z|rar|tar|gz|parquet|h5|hdf5|pt|pth|ckpt|npz|npy)$'
 $SecretContent = '(?i)(-----BEGIN ([A-Z ]+ )?PRIVATE KEY-----|\b(api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|password)\s*[:=]\s*["''][^"'']{6,})'
 New-Item -ItemType Directory -Path $StateDir -Force | Out-Null
+$MonitorLock = $null
+try {
+    $MonitorLock = [System.IO.File]::Open((Join-Path $StateDir 'monitor.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+} catch [System.IO.IOException] {
+    Write-Host 'Auto Git monitor is already running for this repository; this instance will exit without processing markers.'
+    exit 0
+}
 
 function Write-Log([string]$Message) {
     # Never log tool output or file contents; messages contain fixed text and hashes only.
@@ -40,28 +49,29 @@ function Write-Log([string]$Message) {
     Write-Host $line
 }
 function Invoke-Git([string[]]$GitArgs, [switch]$AllowFailure) {
-    $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    $out = & git -C $RepoRoot @GitArgs 2>$null; $code = $LASTEXITCODE
-    $ErrorActionPreference = $old
-    if ($code -ne 0 -and -not $AllowFailure) { throw "Git command failed (exit $code): git $($GitArgs -join ' ')" }
-    return ,@{ Code = $code; Output = @($out | ForEach-Object { [string]$_ }) }
+    $bytes = Invoke-GitBytes (@('-C',$RepoRoot) + $GitArgs) $null -AllowFailure:$AllowFailure
+    $code = $script:LastGitExitCode
+    return ,@{ Code = $code; Output = @([Text.Encoding]::UTF8.GetString($bytes) -split "`r?`n" | Where-Object { $_ -ne '' }) }
 }
-function Invoke-GitBytes([string[]]$GitArgs, [byte[]]$InputBytes = $null) {
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = 'git.exe'; $psi.Arguments = (($GitArgs | ForEach-Object { Quote-Arg $_ }) -join ' ')
-    $psi.WorkingDirectory = $RepoRoot; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
-    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardInput = ($null -ne $InputBytes)
-    $proc = New-Object System.Diagnostics.Process; $proc.StartInfo = $psi; $null = $proc.Start()
+function Start-ProcessCapture([string]$Executable, [string[]]$Arguments, [string]$WorkingDirectory, [switch]$Stdin) {
+    $psi = [System.Diagnostics.ProcessStartInfo]::new()
+    $resolved = Get-Command -Name $Executable -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $psi.FileName = if ($resolved) { [string]$resolved.Source } else { $Executable }
+    foreach ($argument in $Arguments) { [void]$psi.ArgumentList.Add([string]$argument) }
+    $psi.WorkingDirectory = $WorkingDirectory
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.RedirectStandardInput = $Stdin
+    $proc = [System.Diagnostics.Process]::new(); $proc.StartInfo = $psi; [void]$proc.Start()
+    return $proc
+}
+function Invoke-GitBytes([string[]]$GitArgs, [byte[]]$InputBytes = $null, [switch]$AllowFailure) {
+    $psiProc = Start-ProcessCapture 'git' $GitArgs $RepoRoot -Stdin:($null -ne $InputBytes)
+    $proc = $psiProc
     if ($null -ne $InputBytes) { $proc.StandardInput.BaseStream.Write($InputBytes,0,$InputBytes.Length); $proc.StandardInput.Close() }
-    $mem = New-Object System.IO.MemoryStream; $proc.StandardOutput.BaseStream.CopyTo($mem)
-    $stderr = $proc.StandardError.ReadToEnd(); $proc.WaitForExit()
-    if ($proc.ExitCode -ne 0) { throw "Git command failed (exit $($proc.ExitCode)): git $($GitArgs -join ' ')" }
+    $outTask=$proc.StandardOutput.BaseStream; $mem = [System.IO.MemoryStream]::new(); $outTask.CopyTo($mem)
+    $stderr = $proc.StandardError.ReadToEnd(); $proc.WaitForExit(); $script:LastGitExitCode=$proc.ExitCode
+    if ($proc.ExitCode -ne 0 -and -not $AllowFailure) { throw "Git command failed (exit $($proc.ExitCode)): git $($GitArgs -join ' ')" }
     return ,$mem.ToArray()
-}
-function Quote-Arg([string]$Value) {
-    $escaped = $Value -replace '(\\*)"', '$1$1\"'
-    $escaped = $escaped -replace '(\\+)$', '$1$1'
-    return '"' + $escaped + '"'
 }
 function Invoke-GitPathspec([string[]]$Paths) {
     $encoded = [System.Text.Encoding]::UTF8.GetBytes(($Paths -join [char]0) + [char]0)
@@ -133,11 +143,11 @@ function Invoke-ConfiguredCommand($Command, [string]$Label) {
     if (Test-Stop) { throw 'Emergency stop detected.' }
     $outFile = Join-Path $StateDir 'command.stdout.tmp'; $errFile = Join-Path $StateDir 'command.stderr.tmp'
     Remove-Item $outFile,$errFile -Force -ErrorAction SilentlyContinue
-    $argsText = @($Command.arguments | ForEach-Object { Quote-Arg ([string]$_) }) -join ' '
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = [string]$Command.executable; $psi.Arguments = $argsText; $psi.WorkingDirectory = $RepoRoot
-    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
-    $proc = New-Object System.Diagnostics.Process; $proc.StartInfo = $psi; $null = $proc.Start()
+    $workingDirectory = [string](Get-Location).Path
+    $arguments = @($Command.arguments | ForEach-Object { [string]$_ })
+    $display = ([string]$Command.executable) + ' ' + ($arguments -join ' ')
+    Write-Log "COMMAND start label=$Label command=$display cwd=$workingDirectory"
+    $proc = Start-ProcessCapture ([string]$Command.executable) $arguments $workingDirectory
     $stdoutTask = $proc.StandardOutput.ReadToEndAsync(); $stderrTask = $proc.StandardError.ReadToEndAsync()
     while (-not $proc.HasExited) {
         if (Test-Stop) { try { Stop-Process -Id $proc.Id -Force -ErrorAction Stop } catch {}; $proc.WaitForExit(); Remove-Item $outFile,$errFile -Force -ErrorAction SilentlyContinue; throw 'Emergency stop detected; running check was interrupted.' }
@@ -146,6 +156,12 @@ function Invoke-ConfiguredCommand($Command, [string]$Label) {
     $proc.WaitForExit(); $exitCode = $proc.ExitCode; $stdout = $stdoutTask.Result; $stderr = $stderrTask.Result
     if ($stdout) { [IO.File]::WriteAllText($outFile,$stdout) }
     if ($stderr) { [IO.File]::WriteAllText($errFile,$stderr) }
+    $redact = '(?im)(api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|password)\s*[:=]\s*[^\s,;]+'
+    $safeOut = ($stdout -replace $redact,'$1=[REDACTED]')
+    $safeErr = ($stderr -replace $redact,'$1=[REDACTED]')
+    if ($safeOut.Length -gt 6000) { $safeOut = $safeOut.Substring(0,6000) + '...[truncated]' }
+    if ($safeErr.Length -gt 6000) { $safeErr = $safeErr.Substring(0,6000) + '...[truncated]' }
+    Write-Log "COMMAND exit label=$Label code=$exitCode stdout=$safeOut stderr=$safeErr"
     if ($exitCode -ne 0) {
         $safe = if ($stderr) { 'stderr captured; contents withheld from log' } else { 'no stderr output' }
         Remove-Item $outFile,$errFile -Force -ErrorAction SilentlyContinue
@@ -155,15 +171,26 @@ function Invoke-ConfiguredCommand($Command, [string]$Label) {
 }
 function Invoke-Checks([string[]]$Paths) {
     if (@($Paths | Where-Object { $_ -like 'backend/*' }).Count) { Write-Log 'CHECK backend pytest started'; Invoke-ConfiguredCommand $Config.backendTest 'Backend tests'; Write-Log 'CHECK backend pytest passed' }
-    if (@($Paths | Where-Object { $_ -like 'frontend/*' }).Count) { Write-Log 'CHECK frontend build started'; $cmd = $Config.frontendBuild; $old = Get-Location; try { Set-Location (Join-Path $RepoRoot 'frontend'); Invoke-ConfiguredCommand $cmd 'Frontend build' } finally { Set-Location $old }; Write-Log 'CHECK frontend build passed' }
+    if (@($Paths | Where-Object { $_ -like 'frontend/*' }).Count) {
+        $old = Get-Location
+        try {
+            Set-Location (Join-Path $RepoRoot 'frontend')
+            Write-Log 'CHECK frontend lint started'; Invoke-ConfiguredCommand $Config.frontendLint 'Frontend lint'; Write-Log 'CHECK frontend lint passed'
+            Write-Log 'CHECK frontend build started'; Invoke-ConfiguredCommand $Config.frontendBuild 'Frontend build'; Write-Log 'CHECK frontend build passed'
+        } finally { Set-Location $old }
+    }
     $null = Invoke-Git @('diff','--check'); $null = Invoke-Git @('diff','--cached','--check'); Write-Log 'CHECK git diff --check passed'
 }
 function Process-Batch {
     if (Test-Stop) { throw 'Emergency stop detected before processing.' }
     if (-not (Test-IndexEmpty)) { throw 'Pre-existing staged changes found; refusing to process.' }
-    $status = Get-Eligible (Get-Status)
-    if (-not $status.Count) { throw 'Completion marker has no eligible changes.' }
-    $paths = @($status | ForEach-Object { $_.Path })
+    if (-not (Test-Path -LiteralPath $TaskPathsFile -PathType Leaf)) { throw 'Task path manifest is required; refusing to include unscoped changes.' }
+    $eligible = Get-Eligible (Get-Status)
+    $eligibleByPath = @{}; foreach ($item in $eligible) { $eligibleByPath[$item.Path] = $item }
+    $paths = @(Get-Content -LiteralPath $TaskPathsFile | Where-Object { $_ -ne '' } | ForEach-Object { $_.Replace('\','/') })
+    if (-not $paths.Count -or @($paths | Select-Object -Unique).Count -ne $paths.Count) { throw 'Task path manifest is empty or contains duplicate paths.' }
+    foreach ($path in $paths) { if (-not $eligibleByPath.ContainsKey($path)) { throw 'Task path manifest contains a path that is not an eligible working-tree change.' } }
+    $status = @($paths | ForEach-Object { $eligibleByPath[$_] })
     Assert-SafeNames $paths
     $stable = Get-ContentSnapshot $status
     Write-Log ("Batch accepted: $($paths.Count) paths")
@@ -172,13 +199,13 @@ function Process-Batch {
     $null = Invoke-Git @('remote','get-url',$RemoteName)
     Invoke-Checks $paths
     if (Test-Stop) { throw 'Emergency stop detected after checks.' }
-    if ((Get-ContentSnapshot (Get-Eligible (Get-Status))) -cne $stable) { throw 'Working tree changed during checks.' }
+    if ((Get-ContentSnapshot @($paths | ForEach-Object { [pscustomobject]@{ Path = $_ } })) -cne $stable) { throw 'Working tree changed during checks.' }
     $marker = Get-Content -LiteralPath $CompleteFile -Raw
     if ($marker -notmatch '^TASK-COMPLETE\s+([A-Za-z0-9._:-]{8,128})\s*$') { throw 'Completion marker must contain TASK-COMPLETE and a task ID/nonce.' }
     if ($DryRun) { Write-Log 'DRY RUN passed; no index, commit, or push changes made'; return }
     if (Test-Stop) { throw 'Emergency stop detected while staging.' }; Invoke-GitPathspec $paths
     Assert-SafeBlobs $paths
-    $afterStageSnapshot = Get-ContentSnapshot (Get-Eligible (Get-Status))
+    $afterStageSnapshot = Get-ContentSnapshot @($paths | ForEach-Object { [pscustomobject]@{ Path = $_ } })
     if (-not [string]::Equals($afterStageSnapshot,$stable,[StringComparison]::Ordinal)) {
         $beforeDigest = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($stable)))
         $afterDigest = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($afterStageSnapshot)))
@@ -192,7 +219,7 @@ function Process-Batch {
     if ($relation.Code -ne 0) { throw 'Remote advanced or history diverged; push blocked.' }
     $null = Invoke-Git @('diff','--cached','--check')
     if (Test-Stop) { throw 'Emergency stop detected immediately before commit.' }
-    if ((Get-ContentSnapshot (Get-Eligible (Get-Status))) -cne $stable) { throw 'Working tree changed immediately before commit.' }
+    if ((Get-ContentSnapshot @($paths | ForEach-Object { [pscustomobject]@{ Path = $_ } })) -cne $stable) { throw 'Working tree changed immediately before commit.' }
     Assert-SafeBlobs $paths
     $staged = (Invoke-GitBytes @('diff','--cached','--name-only','-z'))
     $stagedPaths = @([System.Text.Encoding]::UTF8.GetString($staged).Split([char]0,[StringSplitOptions]::RemoveEmptyEntries) | Where-Object { -not [string]::IsNullOrEmpty($_) } | ForEach-Object { $_.Replace('\','/') })
@@ -222,6 +249,7 @@ while ($true) {
         try { Process-Batch }
         catch { $failed = $true; Write-Log "BATCH REJECTED: $($_.Exception.Message)" }
         Remove-Item -LiteralPath $CompleteFile -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $TaskPathsFile -Force -ErrorAction SilentlyContinue
         Write-Log 'Completion marker consumed'
         $last = Get-ContentSnapshot (Get-Eligible (Get-Status)); $lastChange = Get-Date
         if ($Once) { break }
@@ -230,5 +258,6 @@ while ($true) {
     Start-Sleep -Seconds ([int]$Config.pollSeconds)
 }
 Write-Log 'Monitor stopped'
+$MonitorLock.Dispose()
 if ($Once -and $failed) { exit 1 }
 if ($Once) { exit 0 }

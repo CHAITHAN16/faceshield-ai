@@ -4,6 +4,14 @@ import { ChangeEvent, DragEvent, useEffect, useMemo, useRef, useState } from "re
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
+
+type FaceResult = {
+  index: number;
+  bounding_box: { pixel: { x_min: number; y_min: number; x_max: number; y_max: number }; normalized: { x_min: number; y_min: number; x_max: number; y_max: number } };
+  alignment: { success: boolean; width: number; height: number; crop_base64: string };
+};
+type DetectionResult = { success: boolean; face_count: number; image: { width: number; height: number }; faces: FaceResult[]; message: string };
 
 function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const common = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
@@ -27,13 +35,14 @@ function UploadWorkspace() {
   const [file, setFile] = useState<File | null>(null);
   const preview = useMemo(() => file ? URL.createObjectURL(file) : "", [file]);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState(false);
+  const [result, setResult] = useState<DetectionResult | null>(null);
+  const [loading, setLoading] = useState(false);
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   function acceptFile(candidate?: File) {
-    setError(""); setNotice(false);
+    setError(""); setResult(null);
     if (!candidate) return;
     const ext = candidate.name.split(".").pop()?.toLowerCase();
     if (!ACCEPTED_TYPES.includes(candidate.type) && !(ext === "jpg" || ext === "jpeg" || ext === "png" || ext === "webp")) {
@@ -43,6 +52,20 @@ function UploadWorkspace() {
     setFile(candidate);
   }
 
+  async function detectFaces() {
+    if (!file || loading) return;
+    setLoading(true); setError(""); setResult(null);
+    try {
+      const body = new FormData(); body.append("file", file);
+      const response = await fetch(`${API_URL}/api/face/detect`, { method: "POST", body });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.detail || `Face detection failed (${response.status}).`);
+      setResult(payload as DetectionResult);
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message === "Failed to fetch" ? "Could not connect to the FaceShield API. Start the backend and try again." : cause instanceof Error ? cause.message : "Face detection failed. Please try again.");
+    } finally { setLoading(false); }
+  }
+
   function onChange(event: ChangeEvent<HTMLInputElement>) { acceptFile(event.target.files?.[0]); event.target.value = ""; }
   function onDrop(event: DragEvent<HTMLDivElement>) { event.preventDefault(); setDragging(false); acceptFile(event.dataTransfer.files?.[0]); }
 
@@ -50,12 +73,12 @@ function UploadWorkspace() {
     <div className="workspace-heading"><div><div className="eyebrow"><span className="status-dot"/> PRIVATE WORKSPACE</div><h2 id="workspace-title">Start with an image</h2><p>Your image stays yours. Choose a file to get started.</p></div><div className="workspace-lock"><Icon name="lock" size={17}/> Your privacy matters</div></div>
     <div className={`dropzone${dragging ? " dropzone-active" : ""}${file ? " has-file" : ""}`} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
       <input ref={inputRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={onChange} className="sr-only" aria-label="Choose an image to protect" />
-      {file && preview ? <div className="preview-wrap"><img className="image-preview" src={preview} alt={`Preview of ${file.name}`} /><div className="preview-shade"/><div className="preview-meta"><span className="preview-file"><Icon name="image" size={17}/><span><strong>{file.name}</strong><small>{(file.size / (1024 * 1024)).toFixed(file.size < 1024 * 1024 ? 2 : 1)} MB</small></span></span><button className="icon-button" type="button" onClick={() => { setFile(null); setError(""); }} aria-label="Remove selected image"><Icon name="close" size={18}/></button></div><span className="preview-badge"><Icon name="check" size={14}/> Image ready</span></div> : <div className="drop-content"><div className="upload-icon"><Icon name="upload" size={24}/></div><h3>Drop your image here</h3><p>or <button type="button" className="text-button" onClick={() => inputRef.current?.click()}>browse files</button> from your device</p><span className="file-types">JPG, JPEG, PNG OR WEBP <i/> UP TO 10 MB</span></div>}
+      {file && preview ? <div className="preview-wrap"><img className="image-preview" src={preview} alt={`Preview of ${file.name}`} /><div className="preview-shade"/><div className="preview-meta"><span className="preview-file"><Icon name="image" size={17}/><span><strong>{file.name}</strong><small>{(file.size / (1024 * 1024)).toFixed(file.size < 1024 * 1024 ? 2 : 1)} MB</small></span></span><button className="icon-button" type="button" onClick={() => { setFile(null); setError(""); setResult(null); }} aria-label="Remove selected image"><Icon name="close" size={18}/></button></div><span className="preview-badge"><Icon name="check" size={14}/> Image ready</span></div> : <div className="drop-content"><div className="upload-icon"><Icon name="upload" size={24}/></div><h3>Drop your image here</h3><p>or <button type="button" className="text-button" onClick={() => inputRef.current?.click()}>browse files</button> from your device</p><span className="file-types">JPG, JPEG, PNG OR WEBP <i/> UP TO 10 MB</span></div>}
     </div>
     {error && <p className="upload-error" role="alert"><Icon name="alert" size={17}/>{error}</p>}
     {file && <button type="button" className="replace-link" onClick={() => inputRef.current?.click()}>Choose a different image</button>}
-    <button type="button" className="protect-button" onClick={() => setNotice(true)} disabled={!file}><span><Icon name="shield" size={19}/>{file ? "Protect this image" : "Protect image"}</span><Icon name="arrow" size={18}/></button>
-    {notice && <div className="engine-notice" role="status"><span className="notice-icon"><Icon name="spark" size={18}/></span><span><strong>Protection is in development</strong><small>Our AI protection engine isn’t available yet. Your image has not been processed or changed.</small></span><button type="button" className="notice-close" onClick={() => setNotice(false)} aria-label="Dismiss message"><Icon name="close" size={16}/></button></div>}
+    <button type="button" className="protect-button" onClick={detectFaces} disabled={!file || loading}><span><Icon name={loading ? "spark" : "shield"} size={19}/>{loading ? "Detecting faces…" : result ? "Detect again" : "Detect faces"}</span>{!loading && <Icon name="arrow" size={18}/>}</button>
+    {result && <div className="engine-notice" role="status"><span className="notice-icon"><Icon name={result.face_count ? "check" : "image"} size={18}/></span><span><strong>{result.face_count ? `${result.face_count} face${result.face_count === 1 ? "" : "s"} detected` : "No face detected"}</strong><small>{result.face_count ? `${result.message}. Original image was not modified.` : "Try a clearer, front-facing photo with the face well lit and unobstructed."}</small>{result.faces.map(face => <div className="face-result" key={face.index}><strong>Face {face.index + 1} · aligned {face.alignment.width}×{face.alignment.height}</strong><small>Box: ({face.bounding_box.pixel.x_min}, {face.bounding_box.pixel.y_min}) to ({face.bounding_box.pixel.x_max}, {face.bounding_box.pixel.y_max}) px</small><img className="aligned-face" src={`data:image/jpeg;base64,${face.alignment.crop_base64}`} alt={`Aligned crop for face ${face.index + 1}`} /></div>)}</span></div>}
     <p className="workspace-footnote"><Icon name="lock" size={13}/> Image handling is being designed with privacy in mind. <a href="#privacy">Learn more</a></p>
   </section>;
 }

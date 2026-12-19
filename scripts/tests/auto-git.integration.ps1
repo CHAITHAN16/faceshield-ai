@@ -1,10 +1,11 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Continue'
-$ScriptUnderTest = (Resolve-Path (Join-Path $PSScriptRoot '..\auto-git.ps1')).Path
-$TempRoot = Join-Path $env:TEMP ('faceshield-auto-git-tests-' + [guid]::NewGuid().ToString('N'))
+$ScriptUnderTest = (Resolve-Path (Join-Path $PSScriptRoot '../auto-git.ps1')).Path
+$TempRoot = Join-Path ([IO.Path]::GetTempPath()) ('faceshield-auto-git-tests-' + [guid]::NewGuid().ToString('N'))
 $passed = 0; $failed = 0
 New-Item -ItemType Directory -Path $TempRoot -Force | Out-Null
+function Get-ProcessPath { (Get-Process -Id $PID).Path }
 
 function Assert([bool]$Condition, [string]$Name, [string]$Expected, [string]$Actual) {
     if (-not $Condition) { $script:failed++; Write-Host "FAIL $Name`n  EXPECTED: $Expected`n  ACTUAL: $Actual" }
@@ -37,20 +38,22 @@ function New-Repo([string]$Name) {
     New-Item -ItemType Directory -Path (Join-Path $dir '.auto-git') -Force | Out-Null
     return @{ Dir=$dir; Bare=$bare }
 }
-function Run-Monitor($Repo, [switch]$DryRun, [switch]$Async) {
+function Run-Monitor($Repo, [switch]$DryRun, [switch]$Async, [switch]$UseNpm) {
     $config = Join-Path $TempRoot ('config-' + [guid]::NewGuid().ToString('N') + '.json')
+    $lintCommand = if ($UseNpm) { @{ executable='npm'; arguments=@('run','lint') } } else { @{ executable=(Get-ProcessPath); arguments=@('-NoProfile','-File',(Join-Path $Repo.Dir 'check.ps1')) } }
+    $buildCommand = if ($UseNpm) { @{ executable='npm'; arguments=@('run','build') } } else { @{ executable=(Get-ProcessPath); arguments=@('-NoProfile','-File',(Join-Path $Repo.Dir 'check.ps1')) } }
     $cfg = @{
         quietSeconds=0; pollSeconds=1; branch='main'; remote='origin'
-        backendTest=@{ executable='powershell.exe'; arguments=@('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $Repo.Dir 'check.ps1')) }
-        frontendBuild=@{ executable='powershell.exe'; arguments=@('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $Repo.Dir 'check.ps1')) }
+        backendTest=@{ executable=(Get-ProcessPath); arguments=@('-NoProfile','-File',(Join-Path $Repo.Dir 'check.ps1')) }
+        frontendLint=$lintCommand
+        frontendBuild=$buildCommand
     } | ConvertTo-Json -Depth 6
     Set-Content -LiteralPath $config -Value $cfg -Encoding UTF8
     $stdout = Join-Path $TempRoot 'monitor.stdout.log'; $stderr = Join-Path $TempRoot 'monitor.stderr.log'
-    $monitorArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $Repo.Dir 'scripts/auto-git.ps1'),'-Once','-QuietSeconds','0','-PollSeconds','1','-ConfigPath',$config)
+    $monitorArgs = @('-NoProfile','-File',(Join-Path $Repo.Dir 'scripts/auto-git.ps1'),'-Once','-QuietSeconds','0','-PollSeconds','1','-ConfigPath',$config)
     if ($DryRun) { $monitorArgs += '-DryRun' }
-    $argLine = ($monitorArgs | ForEach-Object { '"' + ($_ -replace '(\\*)"','$1$1\"') + '"' }) -join ' '
-    $psi=New-Object System.Diagnostics.ProcessStartInfo; $psi.FileName='powershell.exe'; $psi.Arguments=$argLine; $psi.WorkingDirectory=$Repo.Dir; $psi.UseShellExecute=$false; $psi.CreateNoWindow=$true; $psi.RedirectStandardOutput=$true; $psi.RedirectStandardError=$true
-    $proc=New-Object System.Diagnostics.Process; $proc.StartInfo=$psi; $null=$proc.Start(); $outTask=$proc.StandardOutput.ReadToEndAsync(); $errTask=$proc.StandardError.ReadToEndAsync()
+    $psi=[System.Diagnostics.ProcessStartInfo]::new(); $psi.FileName=(Get-ProcessPath); foreach($a in $monitorArgs){[void]$psi.ArgumentList.Add([string]$a)}; $psi.WorkingDirectory=$Repo.Dir; $psi.UseShellExecute=$false; $psi.CreateNoWindow=$true; $psi.RedirectStandardOutput=$true; $psi.RedirectStandardError=$true
+    $proc=[System.Diagnostics.Process]::new(); $proc.StartInfo=$psi; $null=$proc.Start(); $outTask=$proc.StandardOutput.ReadToEndAsync(); $errTask=$proc.StandardError.ReadToEndAsync()
     if ($Async) { return [pscustomobject]@{ Process=$proc; StdoutPath=$stdout; StderrPath=$stderr; Repo=$Repo; OutTask=$outTask; ErrTask=$errTask } }
     $proc.WaitForExit(); $proc.Refresh(); $outText=$outTask.Result; $errText=$errTask.Result
     [IO.File]::WriteAllText($stdout,$outText); [IO.File]::WriteAllText($stderr,$errText)
@@ -59,7 +62,12 @@ function Run-Monitor($Repo, [switch]$DryRun, [switch]$Async) {
 }
 function Head($Repo) { return ((Test-Git $Repo.Dir @('rev-parse','HEAD')) -join '').Trim() }
 function Staged($Repo) { return ((Test-Git $Repo.Dir @('diff','--cached','--name-only')) -join "`n") }
-function Complete($Repo) { Set-Content -LiteralPath (Join-Path $Repo.Dir '.auto-git/TASK-COMPLETE') 'TASK-COMPLETE test-nonce-12345678' -Encoding ASCII }
+function Complete($Repo) {
+    $records = ((& git -C $Repo.Dir status --porcelain=v1 -z --untracked-files=all) -join "`n").Split([char]0,[StringSplitOptions]::RemoveEmptyEntries)
+    $paths = @($records | ForEach-Object { if ($_.Length -ge 4) { $_.Substring(3).Replace('\','/') } } | Where-Object { $_ })
+    Set-Content -LiteralPath (Join-Path $Repo.Dir '.auto-git/TASK-PATHS') -Value $paths -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $Repo.Dir '.auto-git/TASK-COMPLETE') 'TASK-COMPLETE test-nonce-12345678' -Encoding ASCII
+}
 function Check([string]$Name, [bool]$Condition, [string]$Expected, [string]$Actual) { Assert $Condition $Name $Expected $Actual }
 
 try {
@@ -74,9 +82,9 @@ try {
     # Reject secret-like names and content without changing HEAD.
     $secretCases = @(
         @{ Name='environment file'; Path='.env'; Content='PRIVATE_ENV_VALUE' },
-        @{ Name='API token'; Path='config.txt'; Content='api_key="EXAMPLE_TOKEN_VALUE_123456789"' },
-        @{ Name='GitHub token'; Path='config.txt'; Content='ghp_abcdefghijklmnopqrstuvwxyz0123456789' },
-        @{ Name='private key content'; Path='key.txt'; Content='-----BEGIN PRIVATE KEY-----' }
+        @{ Name='API token'; Path='config.txt'; Content=('api' + '_key="EXAMPLE_TOKEN_VALUE_123456789"') },
+        @{ Name='GitHub token'; Path='config.txt'; Content=('ghp_' + 'abcdefghijklmnopqrstuvwxyz0123456789') },
+        @{ Name='private key content'; Path='key.txt'; Content=('-----BEGIN ' + 'PRIVATE KEY-----') }
     )
     foreach ($case in $secretCases) {
         $r=New-Repo ('secret-'+[guid]::NewGuid().ToString('N').Substring(0,7)); Set-Content (Join-Path $r.Dir $case.Path) $case.Content -Encoding UTF8; Complete $r; $before=Head $r; $run=Run-Monitor $r; $after=Head $r
@@ -97,13 +105,19 @@ try {
     $r=New-Repo 'failed-check'; New-Item -ItemType Directory (Join-Path $r.Dir 'backend')|Out-Null; Set-Content (Join-Path $r.Dir 'backend/source.py') 'preserve me'; Set-Content (Join-Path $r.Dir 'check.ps1') 'exit 7'; Complete $r; $beforeHead=Head $r; $beforeContent=(Get-FileHash (Join-Path $r.Dir 'backend/source.py')).Hash; $run=Run-Monitor $r; $afterHead=Head $r; $afterContent=(Get-FileHash (Join-Path $r.Dir 'backend/source.py')).Hash
     Check 'failed check reports exact child failure and preserves file/index' ($run.ExitCode -ne 0 -and $run.Log -match 'Backend tests failed \(exit 7;' -and $afterHead -eq $beforeHead -and $afterContent -eq $beforeContent -and -not (Staged $r)) "child exit=7; monitor nonzero; HEAD=$beforeHead; index empty; content=$beforeContent" "monitor=$($run.ExitCode); childResult=$($run.Log); HEAD=$afterHead; index=$(Staged $r); content=$afterContent; stderr=$($run.Stderr)"
 
+    $r=New-Repo 'frontend-checks'; New-Item -ItemType Directory (Join-Path $r.Dir 'frontend')|Out-Null; Set-Content (Join-Path $r.Dir 'frontend/source.ts') 'source'; Set-Content (Join-Path $r.Dir 'check.ps1') 'exit 0'; Complete $r; $run=Run-Monitor $r
+    Check 'frontend lint and production build run successfully from frontend directory' ($run.ExitCode -eq 0 -and $run.Log -match 'CHECK frontend lint passed' -and $run.Log -match 'CHECK frontend build passed') 'both frontend checks passed' "exit=$($run.ExitCode); log=$($run.Log)"
+
+    $r=New-Repo 'npm-command'; New-Item -ItemType Directory (Join-Path $r.Dir 'frontend')|Out-Null; Set-Content (Join-Path $r.Dir 'frontend/source.ts') 'source'; Set-Content (Join-Path $r.Dir 'frontend/package.json') '{"scripts":{"lint":"node -e ''process.exit(0)''","build":"node -e ''process.exit(0)''"}}'; Complete $r; $run=Run-Monitor $r -UseNpm
+    Check 'configured npm resolves, runs in frontend directory, and is waited for' ($run.ExitCode -eq 0 -and $run.Log -match 'COMMAND exit label=Frontend lint code=0' -and $run.Log -match 'COMMAND exit label=Frontend build code=0') 'npm checks exit 0 in frontend directory' "exit=$($run.ExitCode); log=$($run.Log); stderr=$($run.Stderr)"
+
     # A file changed by a successful check invalidates the whole batch.
     $r=New-Repo 'concurrent-change'; New-Item -ItemType Directory (Join-Path $r.Dir 'backend')|Out-Null; Set-Content (Join-Path $r.Dir 'backend/source.py') 'before'; Set-Content (Join-Path $r.Dir 'check.ps1') "Set-Content -LiteralPath '$(Join-Path $r.Dir 'backend/source.py')' 'changed'; exit 0"; Complete $r; $before=Head $r; $run=Run-Monitor $r; $after=Head $r
     Check 'modification during checks aborts commit' ($run.ExitCode -ne 0 -and $after -eq $before -and $run.Log -match 'Working tree changed during checks') "nonzero; HEAD=$before unchanged" "exit=$($run.ExitCode); HEAD=$after; log=$($run.Log)"
 
     # STOP during a running child check must interrupt it and block commit/push.
-    $r=New-Repo 'stop-during-check'; New-Item -ItemType Directory (Join-Path $r.Dir 'backend')|Out-Null; Set-Content (Join-Path $r.Dir 'backend/source.py') 'source'; Set-Content (Join-Path $r.Dir 'check.ps1') 'Start-Sleep -Seconds 20; exit 0'; Complete $r; $before=Head $r; $async=Run-Monitor $r -Async; Start-Sleep -Seconds 2; New-Item -ItemType File -Path (Join-Path $r.Dir '.auto-git/STOP') -Force|Out-Null; $async.Process.WaitForExit(); $async.Process.Refresh(); $stopLog=Get-Content (Join-Path $r.Dir '.auto-git/auto-git.log') -Raw; $after=Head $r
-    Check 'STOP interrupts running check and prevents commit' ($async.Process.ExitCode -ne 0 -and $after -eq $before -and $stopLog -match 'interrupted') "nonzero; stopped check; HEAD=$before" "exit=$($async.Process.ExitCode); HEAD=$after; log=$stopLog"
+    $r=New-Repo 'stop-during-check'; New-Item -ItemType Directory (Join-Path $r.Dir 'backend')|Out-Null; Set-Content (Join-Path $r.Dir 'backend/source.py') 'source'; Set-Content (Join-Path $r.Dir 'check.ps1') 'Start-Sleep -Seconds 20; exit 0'; Complete $r; $before=Head $r; $async=Run-Monitor $r -Async; Start-Sleep -Seconds 2; $duplicate=Run-Monitor $r; New-Item -ItemType File -Path (Join-Path $r.Dir '.auto-git/STOP') -Force|Out-Null; $async.Process.WaitForExit(); $async.Process.Refresh(); $stopLog=Get-Content (Join-Path $r.Dir '.auto-git/auto-git.log') -Raw; $after=Head $r
+    Check 'single-instance lock rejects concurrent monitor and STOP prevents commit' ($duplicate.ExitCode -eq 0 -and $duplicate.Stdout -match 'already running' -and $async.Process.ExitCode -ne 0 -and $after -eq $before -and $stopLog -match 'interrupted') "duplicate exits safely; original interrupted; HEAD=$before" "duplicate=$($duplicate.Stdout); exit=$($async.Process.ExitCode); HEAD=$after; log=$stopLog"
 
     # Remote ahead and divergent histories are separate local bare-remote scenarios.
     foreach ($mode in @('ahead','diverged')) {
