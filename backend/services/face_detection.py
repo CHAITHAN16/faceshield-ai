@@ -27,6 +27,7 @@ class FaceObservation:
     normalized_box: tuple[float, float, float, float]
     landmarks: list[tuple[float, float, float]]
     aligned_crop: np.ndarray
+    alignment_transform: np.ndarray | None = None
 
 
 def _make_detector(model_path: Path = MODEL_PATH):
@@ -54,7 +55,7 @@ def _get_detector():
     return _DETECTOR
 
 
-def _aligned_crop(image: np.ndarray, points: list[tuple[float, float, float]]) -> np.ndarray:
+def _aligned_crop_with_transform(image: np.ndarray, points: list[tuple[float, float, float]]) -> tuple[np.ndarray, np.ndarray]:
     height, width = image.shape[:2]
     # MediaPipe Face Mesh indices for outer eye corners and chin.
     source = np.float32([
@@ -70,7 +71,13 @@ def _aligned_crop(image: np.ndarray, points: list[tuple[float, float, float]]) -
     )
     if crop.shape != (OUTPUT_SIZE, OUTPUT_SIZE, 3) or crop.size == 0:
         raise FaceDetectionError("Could not create a valid aligned face crop")
-    return np.ascontiguousarray(crop)
+    return np.ascontiguousarray(crop), transform
+
+
+def _aligned_crop(image: np.ndarray, points: list[tuple[float, float, float]]) -> np.ndarray:
+    """Return the aligned 160px crop, preserving the original helper contract."""
+    crop, _ = _aligned_crop_with_transform(image, points)
+    return crop
 
 
 def detect_faces(image: np.ndarray) -> list[FaceObservation]:
@@ -97,5 +104,6 @@ def detect_faces(image: np.ndarray) -> list[FaceObservation]:
         nx0 = float(np.clip(x0, 0, 1)); ny0 = float(np.clip(y0, 0, 1))
         nx1 = float(np.clip(x1, 0, 1)); ny1 = float(np.clip(y1, 0, 1))
         box = (int(nx0 * width), int(ny0 * height), min(width, int(np.ceil(nx1 * width))), min(height, int(np.ceil(ny1 * height))))
-        observations.append(FaceObservation(box, (nx0, ny0, nx1, ny1), points, _aligned_crop(image, points)))
+        crop, transform = _aligned_crop_with_transform(image, points)
+        observations.append(FaceObservation(box, (nx0, ny0, nx1, ny1), points, crop, transform))
     return observations

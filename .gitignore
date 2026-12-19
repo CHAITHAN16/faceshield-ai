@@ -26,3 +26,4 @@ build/
 **/build/
 coverage/
 
+backend/models/mediapipe/face_landmarker.task

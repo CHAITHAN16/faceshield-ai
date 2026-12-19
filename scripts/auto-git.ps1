@@ -145,9 +145,11 @@ function Invoke-ConfiguredCommand($Command, [string]$Label) {
     Remove-Item $outFile,$errFile -Force -ErrorAction SilentlyContinue
     $workingDirectory = [string](Get-Location).Path
     $arguments = @($Command.arguments | ForEach-Object { [string]$_ })
-    $display = ([string]$Command.executable) + ' ' + ($arguments -join ' ')
+    $resolved = Get-Command -Name ([string]$Command.executable) -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $executable = if ($resolved) { [string]$resolved.Source } else { [string]$Command.executable }
+    $display = $executable + ' ' + ($arguments -join ' ')
     Write-Log "COMMAND start label=$Label command=$display cwd=$workingDirectory"
-    $proc = Start-ProcessCapture ([string]$Command.executable) $arguments $workingDirectory
+    $proc = Start-ProcessCapture $executable $arguments $workingDirectory
     $stdoutTask = $proc.StandardOutput.ReadToEndAsync(); $stderrTask = $proc.StandardError.ReadToEndAsync()
     while (-not $proc.HasExited) {
         if (Test-Stop) { try { Stop-Process -Id $proc.Id -Force -ErrorAction Stop } catch {}; $proc.WaitForExit(); Remove-Item $outFile,$errFile -Force -ErrorAction SilentlyContinue; throw 'Emergency stop detected; running check was interrupted.' }
