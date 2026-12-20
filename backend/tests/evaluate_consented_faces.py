@@ -22,7 +22,13 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, UnidentifiedImageError
+from PIL import Image
+
+# Direct execution sets sys.path to backend/tests; add the repository root so
+# the evaluator can reuse existing services without installation changes.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from backend.services.face_detection import detect_faces
 from backend.services.identity_protection import protect_image
