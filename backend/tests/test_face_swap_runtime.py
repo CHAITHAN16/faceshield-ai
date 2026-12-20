@@ -86,13 +86,13 @@ def test_readiness_api_includes_swap_model_without_loading_it(monkeypatch, tmp_p
     existing_paths = {
         "mediapipe": tmp_path / "face_landmarker.task",
         "facenet": tmp_path / "facenet.pt",
-        "arcface": tmp_path / "arcface.onnx",
+        "auraface": tmp_path / "auraface.onnx",
     }
     for path in existing_paths.values():
         path.write_bytes(b"mock model file")
     monkeypatch.setattr(face_detection, "MODEL_PATH", existing_paths["mediapipe"])
     monkeypatch.setattr(identity_protection, "FACENET_CHECKPOINT", existing_paths["facenet"])
-    monkeypatch.setattr(recognition_evaluation, "ARCFACE_CHECKPOINT", existing_paths["arcface"])
+    monkeypatch.setattr(recognition_evaluation, "AURAFACE_CHECKPOINT", existing_paths["auraface"])
     monkeypatch.setattr(face_detection, "load_face_detector", lambda: object())
     monkeypatch.setattr(identity_protection, "load_facenet_model", lambda: object())
     monkeypatch.setattr(recognition_evaluation, "load_arcface_session", lambda: object())

@@ -28,3 +28,5 @@ coverage/
 
 backend/models/mediapipe/face_landmarker.task
 backend/models/face_swap/
+
+backend/models/recognition/auraface.onnx

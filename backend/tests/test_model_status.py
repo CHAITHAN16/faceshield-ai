@@ -1,24 +1,34 @@
+import asyncio
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 from backend import main
 from backend.services import face_detection, identity_protection, model_readiness, recognition_evaluation
 
 
 @pytest.fixture(autouse=True)
-def reset_status_cache():
+def reset_status_cache(monkeypatch):
+    async def run_inline(function, *args, **kwargs):
+        return function(*args, **kwargs)
+
+    # Keep these response-shape tests independent of AnyIO's worker-thread
+    # scheduler; model loaders are mocked separately below.
+    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
     model_readiness.clear_model_status_cache()
     yield
     model_readiness.clear_model_status_cache()
+
+
+def request_status(*, refresh=False):
+    return asyncio.run(main.models_status(refresh=refresh))
 
 
 def model_files(tmp_path: Path):
     files = {
         "mediapipe_face_landmarker": tmp_path / "face_landmarker.task",
         "facenet_vggface2": tmp_path / "facenet.pt",
-        "arcface_buffalo_l": tmp_path / "arcface.onnx",
+        "auraface": tmp_path / "auraface.onnx",
     }
     for path in files.values():
         path.write_bytes(b"test fixture only")
@@ -28,7 +38,7 @@ def model_files(tmp_path: Path):
 def set_model_paths(monkeypatch, files):
     monkeypatch.setattr(face_detection, "MODEL_PATH", files["mediapipe_face_landmarker"])
     monkeypatch.setattr(identity_protection, "FACENET_CHECKPOINT", files["facenet_vggface2"])
-    monkeypatch.setattr(recognition_evaluation, "ARCFACE_CHECKPOINT", files["arcface_buffalo_l"])
+    monkeypatch.setattr(recognition_evaluation, "AURAFACE_CHECKPOINT", files["auraface"])
 
 
 def patch_loaders(monkeypatch, *, mediapipe=None, facenet=None, arcface=None):
@@ -41,16 +51,14 @@ def test_status_api_reports_available_models_and_capabilities(monkeypatch, tmp_p
     set_model_paths(monkeypatch, model_files(tmp_path))
     patch_loaders(monkeypatch)
 
-    response = TestClient(main.app).get("/api/models/status")
-
-    assert response.status_code == 200
-    payload = response.json()
+    payload = request_status()
     assert payload["success"] is True
     assert payload["checked_at"]
     assert payload["capabilities"] == {
         "face_detection": True,
         "face_alignment": True,
         "protection_experiment": True,
+        "independent_auraface_evaluation": True,
         "independent_arcface_evaluation": True,
         "identity_studio_model_file_available": False,
     }
@@ -74,7 +82,7 @@ def test_status_api_reports_available_models_and_capabilities(monkeypatch, tmp_p
     [
         ("mediapipe_face_landmarker", "face_detection"),
         ("facenet_vggface2", "protection_experiment"),
-        ("arcface_buffalo_l", "independent_arcface_evaluation"),
+        ("auraface", "independent_auraface_evaluation"),
     ],
 )
 def test_missing_model_is_reported_without_claiming_capability(
@@ -85,7 +93,7 @@ def test_missing_model_is_reported_without_claiming_capability(
     set_model_paths(monkeypatch, files)
     patch_loaders(monkeypatch)
 
-    payload = TestClient(main.app).get("/api/models/status").json()
+    payload = request_status()
     model = next(item for item in payload["models"] if item["id"] == missing_id)
 
     assert model["status"] == "missing"
@@ -104,7 +112,7 @@ def test_existing_model_load_failure_is_reported_without_leaking_host_path(monke
         raise PermissionError(f"cannot read {tmp_path / 'private-model-path'}")
 
     patch_loaders(monkeypatch, facenet=denied)
-    payload = TestClient(main.app).get("/api/models/status").json()
+    payload = request_status()
     model = next(item for item in payload["models"] if item["id"] == "facenet_vggface2")
 
     assert model["file_present"] is True
@@ -122,8 +130,8 @@ def test_missing_model_dependency_has_a_clear_reason(monkeypatch, tmp_path):
         raise ModuleNotFoundError("not installed", name="onnxruntime")
 
     patch_loaders(monkeypatch, arcface=dependency_missing)
-    payload = TestClient(main.app).get("/api/models/status").json()
-    model = next(item for item in payload["models"] if item["id"] == "arcface_buffalo_l")
+    payload = request_status()
+    model = next(item for item in payload["models"] if item["id"] == "auraface")
 
     assert model["status"] == "error"
     assert "onnxruntime" in model["reason"]
@@ -139,11 +147,9 @@ def test_readiness_result_is_cached_until_explicit_refresh(monkeypatch, tmp_path
         return object()
 
     patch_loaders(monkeypatch, mediapipe=load_face)
-    client = TestClient(main.app)
-
-    first = client.get("/api/models/status").json()
-    second = client.get("/api/models/status").json()
-    refreshed = client.get("/api/models/status?refresh=true").json()
+    first = request_status()
+    second = request_status()
+    refreshed = request_status(refresh=True)
 
     assert calls["face"] == 2
     assert first["models"] == second["models"] == refreshed["models"]

@@ -35,11 +35,11 @@ def _model_definitions():
             "loader": identity_protection.load_facenet_model,
         },
         {
-            "id": "arcface_buffalo_l",
-            "name": "InsightFace buffalo_l · ArcFace ResNet50",
-            "path": recognition_evaluation.ARCFACE_CHECKPOINT,
-            "source": "Configured local buffalo_l checkpoint in the user's InsightFace model cache",
-            "capabilities": ["Independent ArcFace recognition evaluation", "Protection experiment evaluation"],
+            "id": "auraface",
+            "name": "AuraFace · 512-dimensional recognition model",
+            "path": recognition_evaluation.AURAFACE_CHECKPOINT,
+            "source": "Local project model: backend/models/recognition/auraface.onnx",
+            "capabilities": ["Independent AuraFace recognition evaluation", "Protection experiment evaluation"],
             "loader": recognition_evaluation.load_arcface_session,
         },
     ]
@@ -89,9 +89,11 @@ def _capabilities(models: list[dict]) -> dict:
         "face_alignment": by_id.get("mediapipe_face_landmarker", False),
         "protection_experiment": all(
             by_id.get(model_id, False)
-            for model_id in ("mediapipe_face_landmarker", "facenet_vggface2", "arcface_buffalo_l")
+            for model_id in ("mediapipe_face_landmarker", "facenet_vggface2", "auraface")
         ),
-        "independent_arcface_evaluation": by_id.get("arcface_buffalo_l", False),
+        "independent_auraface_evaluation": by_id.get("auraface", False),
+        # Keep the legacy capability key while existing API clients migrate.
+        "independent_arcface_evaluation": by_id.get("auraface", False),
         "identity_studio_model_file_available": by_id.get("inswapper", False),
     }
 

@@ -254,7 +254,7 @@ async def protect_image_endpoint(
         except RecognitionEvaluationError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(status_code=500, detail="Independent ArcFace evaluation failed") from exc
+            raise HTTPException(status_code=500, detail="Independent AuraFace evaluation failed") from exc
         metrics["arcface_cosine_similarity"] = recognition_metrics["cosine_similarity"]
         metrics["recognition_evaluation"] = recognition_metrics
         metrics["processing_time_seconds"] = round(perf_counter() - request_started, 4)
@@ -271,7 +271,7 @@ async def protect_image_endpoint(
             },
             "models": {
                 "protection_surrogate": "FaceNet InceptionResnetV1, VGGFace2, 512-dimensional embedding",
-                "independent_evaluator": "InsightFace buffalo_l ArcFace ResNet50, ONNX Runtime CPU",
+                "independent_evaluator": "AuraFace 512-dimensional ONNX model, ONNX Runtime CPUExecutionProvider",
             },
             "metrics": metrics,
             "message": "A bounded, model-specific feature-disruption experiment was applied. Results do not establish general identity protection.",
