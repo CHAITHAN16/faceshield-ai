@@ -28,8 +28,12 @@ def test_real_facenet_and_buffalo_l_smoke():
         image = np.asarray(source.convert("RGB"), dtype=np.uint8)
     faces = detect_faces(image)
     assert faces, "Smoke-test photograph must contain a detectable face"
-    assert _facenet_embedding(load_facenet_model(), faces[0].aligned_crop).shape == (512,)
-    assert arcface_embedding(load_arcface_session(), image, faces[0].landmarks).shape == (512,)
+    facenet = load_facenet_model()
+    arcface = load_arcface_session()
+    assert next(facenet.parameters()).device.type == "cpu"
+    assert arcface.get_providers() == ["CPUExecutionProvider"]
+    assert _facenet_embedding(facenet, faces[0].aligned_crop).shape == (512,)
+    assert arcface_embedding(arcface, image, faces[0].landmarks).shape == (512,)
     protected = protect_image(image, faces, epsilon=4.0, steps=2, step_size=1.0)
     recognition = evaluate_arcface(image, protected.image, faces)
     print("real FaceNet surrogate metrics:", protected.metrics)
@@ -38,6 +42,7 @@ def test_real_facenet_and_buffalo_l_smoke():
     assert np.max(np.abs(protected.image.astype(np.int16) - image.astype(np.int16))) <= 4
     assert len(protected.metrics["face_metrics"]) == len(faces)
     assert np.isfinite(protected.metrics["facenet_cosine_similarity"])
+    assert protected.metrics["facenet_cosine_similarity"] < 1.0
     assert np.isfinite(recognition["cosine_similarity"])
     assert np.isfinite(protected.metrics["psnr_db"])
     assert np.isfinite(protected.metrics["ssim"])

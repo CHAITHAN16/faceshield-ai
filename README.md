@@ -23,7 +23,7 @@ Install CPU wheels in the backend virtual environment (the PyTorch CPU index avo
 backend/.venv/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple -r backend/requirements.txt
 ```
 
-This pinned research stack uses Python 3.12-compatible PyTorch 2.3.0 / torchvision 0.18.0, facenet-pytorch 2.6.0, and ONNX Runtime 1.23.2. FaceNet's VGGFace2 checkpoint is about 107 MB and is expected at `~/.cache/torch/checkpoints/20180402-114759-vggface2.pt`. `buffalo_l.zip` is about 275 MB compressed (326 MB unpacked); only `w600k_r50.onnx` (about 174 MB) is needed by this evaluator, at `~/.insightface/models/buffalo_l/w600k_r50.onnx`. Extract it into that path yourself. The application fails with a clear 503 when either file is absent and never fetches weights at request time. The combined model files plus CPU libraries fit the available 7.6 GB disk headroom; allow roughly 1–2 GB additional installed/cache space and about 1 GB or more runtime RAM for CPU model loading and inference. CPU latency scales with face count and iteration count; lower `steps` for a quicker local experiment.
+This pinned research stack uses Python 3.12-compatible CPU PyTorch 2.2.2 / torchvision 0.17.2, facenet-pytorch 2.6.0, and ONNX Runtime 1.23.2. FaceNet's VGGFace2 checkpoint is about 107 MB and is expected at `~/.cache/torch/checkpoints/20180402-114759-vggface2.pt`. `buffalo_l.zip` is about 275 MB compressed (326 MB unpacked); only `w600k_r50.onnx` (about 174 MB) is needed by this evaluator, at `~/.insightface/models/buffalo_l/w600k_r50.onnx`. Extract it into that path yourself. The application fails with a clear 503 when either file is absent and never fetches weights at request time. The combined model files plus CPU libraries fit the available 7.6 GB disk headroom; allow roughly 1–2 GB additional installed/cache space and about 1 GB or more runtime RAM for CPU model loading and inference. CPU latency scales with face count and iteration count; lower `steps` for a quicker local experiment.
 
 ### API and reproducible checks
 
@@ -49,11 +49,50 @@ On Windows PowerShell 7:
 .\scripts\auto-git.ps1
 ```
 
-The monitor loads `scripts/auto-git-config.json`. This repository's configuration runs backend pytest, frontend lint, and the frontend production build for matching changes. It targets branch `main` and remote `origin`. The monitor watches for a configurable quiet period (20 seconds by default) and acts only after a task is marked complete. After a development task is finished and its checks have passed, Codex creates `.auto-git/TASK-COMPLETE` with contents such as `TASK-COMPLETE task-20261216-abc12345` as its final task action. The monitor validates the marker, scans and validates the eligible changes, then commits and pushes only if all checks and remote-history protections pass. Failed checks, detected secrets, staged-index conflicts, or an advanced/diverged remote block the push. The marker is consumed after processing, including when a batch is rejected. Read `.auto-git/auto-git.log` for the outcome.
+The monitor loads `scripts/auto-git-config.json`. It runs backend pytest, frontend lint, and frontend production build only when the task-scoped changes touch those areas. It targets `main` on `origin`. The monitor watches for a configurable quiet period (20 seconds by default), but quiet time alone never authorizes publishing.
 
-Codex triggers the workflow by writing `.auto-git/TASK-PATHS` with the repository relative paths for that task (one path per line), then writing the valid `.auto-git/TASK-COMPLETE` marker only after completing the task and passing its relevant checks. The monitor stages only those listed paths, validates that each is currently eligible, and leaves other working-tree changes untouched. Both files are consumed after processing. Do not include unrelated paths in the manifest.
+### Enable automatic Codex task handoffs
 
-For a dry run, use `.\scripts\auto-git.ps1 -DryRun`. This detects completed batches and runs checks, but does not stage, commit, or push. Stop the monitor at any time by creating `.auto-git/STOP`; it exits without processing further batches. Remove that marker to start it again.
+Install the Codex Stop hook once, then review and trust it in Codex with `/hooks`:
 
-Use `-QuietSeconds 45` to change the quiet period and `-PollSeconds 3` to change polling. Successful processing requires branch `main`, remote `origin`, passing backend/frontend checks where applicable, safe staged content, and a remote branch that can be fast-forwarded. Failed checks or an unsafe/diverged remote leave changes and any created local commit in place and do not force push.
+```bash
+pwsh -NoProfile -File scripts/install-auto-git-hook.ps1
+```
+
+The installer merges the hook into the user's `$CODEX_HOME/hooks.json` (or `~/.codex/hooks.json`) and makes a timestamped backup if a file already exists. It leaves existing hooks intact and is safe to run more than once. Project hooks are not installed inside `.codex/` because that directory is protected in this checkout.
+
+The hooks mark sessions active on `SessionStart` and `UserPromptSubmit`; an incomplete `Stop` does not clear that guard. On `SessionEnd`, the hook releases it. A `Stop` event denotes a turn stopping, not a guaranteed completed task, so it queues nothing by itself. For a completed task only, Codex includes this structured handoff in its final response with the exact intended repository-relative changed paths:
+
+```text
+AUTOGIT-COMMIT: BEGIN
+README.md
+backend/services/example.py
+AUTOGIT-COMMIT: END
+```
+
+The hook validates that each listed path is an eligible working-tree change, refuses an existing staged index or pending handoff, and atomically writes the ignored `.auto-git/TASK-PATHS` and `.auto-git/TASK-COMPLETE` files. No user-created completion marker is needed. If any Codex session is active, the monitor waits. If the task is incomplete, validation failed, or Codex omits the block, the monitor does not publish. The monitor reruns checks, scans blobs for secrets, validates the exact staged path set, checks the branch and remote history, then commits and pushes only those paths. Unlisted user changes remain untouched. If Codex terminates unexpectedly without a `SessionEnd` event, the active guard is intentionally fail-closed and may need manual cleanup after confirming no Codex task is still running.
+
+Start continuous monitoring from the repository root:
+
+```bash
+pwsh -NoProfile -File ./scripts/auto-git.ps1
+```
+
+For a dry run, add `-DryRun`. To stop the monitor, create `.auto-git/STOP`; remove it before restarting. A pending handoff remains available for the next monitor start. Failed validation, secrets, staged-index conflicts, remote divergence, or exhausted bounded network retries block publishing. If a local commit was created before a transient push failure, it is retained and only a bounded retry is attempted; the monitor never force pushes. Read `.auto-git/auto-git.log` for detected changes, validation results, commit and push outcomes.
+
+Set `quietSeconds` and `pollSeconds` in the JSON configuration (or override them with `-QuietSeconds 45 -PollSeconds 3`). Push retry count and delay are bounded by `pushRetries` and `retryDelaySeconds`.
+
+### Continuous development checkpoints
+
+For manual or automated edits that do not have a Codex task handoff, run the monitor in checkpoint mode:
+
+```bash
+pwsh -NoProfile -File ./scripts/auto-git.ps1 -ContinuousCheckpoints
+```
+
+Checkpoint mode uses `checkpointQuietSeconds` (150 seconds by default). It records which eligible paths are already dirty when the monitor starts and will not checkpoint those pre-existing paths. A path must be clean at startup, then change and remain unchanged through the quiet period. Repeated saves restart the timer; a stable group of changed paths is validated and committed together with a message describing the file actions. Checkpoints wait while Codex sessions are active or a task handoff is pending. Changes observed during an active Codex session are deferred, not permanently excluded; if the session ends without a handoff, eligible changes begin a fresh quiet period and may be checkpointed afterward. A queued explicit handoff takes priority, and its unlisted paths remain excluded from checkpoint fallback during that monitor run.
+
+The monitor's single-instance lock is shared by both modes. Stop the existing monitor with `.auto-git/STOP`, wait for it to exit, remove the stop file, then start checkpoint mode. Checkpoint mode never includes startup-dirty paths or existing staged changes. If the index is occupied, a path is secret/private/binary, checks fail, files change during validation, or remote history diverges, publishing is blocked. Push retries remain bounded; a local commit is retained after exhausted push retries and will not be duplicated as another checkpoint.
+
+The startup baseline is intentionally conservative: a file already modified or untracked when monitoring begins is ignored until it returns clean. Start checkpoint mode before beginning new work if those changes should be eligible later. The mode does not make a commit for an unchanged save or for a quiet period with no new eligible changes.
 Automatic Git publishing workflow verification.
