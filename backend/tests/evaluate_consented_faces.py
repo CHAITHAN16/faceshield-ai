@@ -176,7 +176,9 @@ def optimize_image(original: np.ndarray, faces, model, *, epsilon: float,
             clean_crop, model, epsilon=epsilon, steps=steps, step_size=step_size,
             candidate_crop=current_crop, mask=mask,
         )
-        crop_delta = optimized_crop - clean_crop.astype(np.float32)
+        # Add only this face's adjustment to the accumulated source image;
+        # overlapping face crops may already contain earlier perturbations.
+        crop_delta = optimized_crop - current_crop.astype(np.float32)
         source_delta = map_aligned_delta_to_image(crop_delta, transform, original.shape, epsilon)
         protected = np.clip(protected + source_delta,
                             original.astype(np.float32) - epsilon,
