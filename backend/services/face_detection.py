@@ -55,6 +55,11 @@ def _get_detector():
     return _DETECTOR
 
 
+def load_face_detector():
+    """Return the process-wide detector, loading the local model once if needed."""
+    return _get_detector()
+
+
 def _aligned_crop_with_transform(image: np.ndarray, points: list[tuple[float, float, float]]) -> tuple[np.ndarray, np.ndarray]:
     height, width = image.shape[:2]
     # MediaPipe Face Mesh indices for outer eye corners and chin.

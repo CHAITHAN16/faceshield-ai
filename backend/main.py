@@ -5,13 +5,14 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from PIL import Image, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
 from backend.services.face_detection import FaceDetectionError, detect_faces
 from backend.services.identity_protection import ProtectionError, evaluate_protected_image, protect_image
 from backend.services.recognition_evaluation import RecognitionEvaluationError, evaluate_arcface
+from backend.services.model_readiness import get_model_status
 
 app = FastAPI(
     title="FaceShield AI",
@@ -43,6 +44,12 @@ def health_check():
         "status": "healthy",
         "service": "FaceShield API"
     }
+
+
+@app.get("/api/models/status")
+async def models_status(refresh: bool = Query(False)):
+    """Report local model readiness; refresh=true retries cached load failures."""
+    return await run_in_threadpool(get_model_status, refresh=refresh)
 
 
 @app.post("/api/image/inspect")

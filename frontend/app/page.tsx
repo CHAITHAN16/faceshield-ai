@@ -1,6 +1,7 @@
 "use client";
 
-import { ChangeEvent, DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { canRunProtectionExperiment, ModelReadiness, ModelReadinessResponse } from "./model-readiness";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -41,8 +42,34 @@ function UploadWorkspace() {
   const [loading, setLoading] = useState(false);
   const [protecting, setProtecting] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [modelStatus, setModelStatus] = useState<ModelReadinessResponse | null>(null);
+  const [modelStatusLoading, setModelStatusLoading] = useState(true);
+  const [modelStatusError, setModelStatusError] = useState("");
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const refreshModelStatus = useCallback(async (refresh = false) => {
+    setModelStatusLoading(true);
+    setModelStatusError("");
+    try {
+      const response = await fetch(`${API_URL}/api/models/status${refresh ? "?refresh=true" : ""}`);
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.detail || `Model readiness check failed (${response.status}).`);
+      setModelStatus(payload as ModelReadinessResponse);
+    } catch (cause) {
+      setModelStatus(null);
+      setModelStatusError(cause instanceof Error && cause.message === "Failed to fetch"
+        ? "Could not connect to the FaceShield API. Start the backend and try again."
+        : cause instanceof Error ? cause.message : "Model readiness check failed.");
+    } finally {
+      setModelStatusLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void refreshModelStatus(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshModelStatus]);
 
   function acceptFile(candidate?: File) {
     setError(""); setResult(null); setProtection(null);
@@ -94,7 +121,8 @@ function UploadWorkspace() {
     </div>
     {error && <p className="upload-error" role="alert"><Icon name="alert" size={17}/>{error}</p>}
     {file && <button type="button" className="replace-link" onClick={() => inputRef.current?.click()}>Choose a different image</button>}
-    <div className="workspace-actions"><button type="button" className="protect-button" onClick={detectFaces} disabled={!file || loading || protecting}><span><Icon name={loading ? "spark" : "image"} size={19}/>{loading ? "Detecting faces…" : result ? "Detect again" : "Detect faces"}</span>{!loading && <Icon name="arrow" size={18}/>}</button><button type="button" className="protect-button" onClick={protectFaces} disabled={!file || protecting || loading}><span><Icon name={protecting ? "spark" : "shield"} size={19}/>{protecting ? "Running CPU experiment…" : protection ? "Run experiment again" : "Apply research protection"}</span>{!protecting && <Icon name="arrow" size={18}/>}</button></div>
+    <ModelReadiness status={modelStatus} loading={modelStatusLoading} error={modelStatusError} onRefresh={() => { void refreshModelStatus(true); }} />
+    <div className="workspace-actions"><button type="button" className="protect-button" onClick={detectFaces} disabled={!file || loading || protecting}><span><Icon name={loading ? "spark" : "image"} size={19}/>{loading ? "Detecting faces…" : result ? "Detect again" : "Detect faces"}</span>{!loading && <Icon name="arrow" size={18}/>}</button><button type="button" className="protect-button" onClick={protectFaces} disabled={!file || protecting || loading || !canRunProtectionExperiment(modelStatus, modelStatusLoading, modelStatusError)}><span><Icon name={protecting ? "spark" : "shield"} size={19}/>{protecting ? "Running CPU experiment…" : protection ? "Run experiment again" : "Apply research protection"}</span>{!protecting && <Icon name="arrow" size={18}/>}</button></div>
     {result && <div className="engine-notice" role="status"><span className="notice-icon"><Icon name={result.face_count ? "check" : "image"} size={18}/></span><span><strong>{result.face_count ? `${result.face_count} face${result.face_count === 1 ? "" : "s"} detected` : "No face detected"}</strong><small>{result.face_count ? `${result.message}. Original image was not modified.` : "Try a clearer, front-facing photo with the face well lit and unobstructed."}</small>{result.faces.map(face => <div className="face-result" key={face.index}><strong>Face {face.index + 1} · aligned {face.alignment.width}×{face.alignment.height}</strong><small>Box: ({face.bounding_box.pixel.x_min}, {face.bounding_box.pixel.y_min}) to ({face.bounding_box.pixel.x_max}, {face.bounding_box.pixel.y_max}) px</small><img className="aligned-face" src={`data:image/jpeg;base64,${face.alignment.crop_base64}`} alt={`Aligned crop for face ${face.index + 1}`} /></div>)}</span></div>}
     {protecting && <p className="protection-status" role="status">Applying bounded FaceNet feature-disruption steps and measuring both evaluators on CPU…</p>}
     {protection && preview && <div className="protection-result" role="status"><div className="comparison-images"><figure><img src={preview} alt="Original uploaded image"/><figcaption>Original</figcaption></figure><figure><img src={`data:${protection.protected_image.format};base64,${protection.protected_image.base64}`} alt="Protected image output"/><figcaption>Protected experiment output</figcaption></figure></div><a className="download-protected" href={`data:${protection.protected_image.format};base64,${protection.protected_image.base64}`} download={protection.protected_image.filename}>Download protected image <Icon name="arrow" size={16}/></a><div className="metric-grid"><div><small>FaceNet cosine · surrogate</small><strong>{protection.metrics.facenet_cosine_similarity.toFixed(4)}</strong></div><div><small>ArcFace cosine · independent evaluator</small><strong>{protection.metrics.arcface_cosine_similarity.toFixed(4)}</strong></div><div><small>PSNR · SSIM</small><strong>{protection.metrics.psnr_db.toFixed(2)} dB · {protection.metrics.ssim.toFixed(4)}</strong></div><div><small>Measured L∞ · mean absolute change</small><strong>{protection.metrics.perturbation.measured_linf_pixel_values} · {protection.metrics.perturbation.mean_absolute_pixel_values.toFixed(3)} px</strong></div><div><small>CPU processing time · faces</small><strong>{protection.metrics.processing_time_seconds.toFixed(2)} s · {protection.face_count}</strong></div></div><p className="protection-caveat">{protection.message} {protection.metrics.interpretation}</p></div>}
