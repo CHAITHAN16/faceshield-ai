@@ -8,8 +8,8 @@ mediapipe==0.10.31
 
 # CPU research protection/evaluation stack. Install torch/torchvision from the
 # PyTorch CPU wheel index (see README.md) to avoid downloading CUDA runtimes.
-torch==2.3.0
-torchvision==0.18.0
+torch==2.2.2
+torchvision==0.17.2
 facenet-pytorch==2.6.0
 onnxruntime==1.23.2
 

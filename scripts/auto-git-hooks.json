@@ -1,0 +1,56 @@
+{
+  "description": "Queue reviewed, task-scoped changes for the repository Auto Git monitor.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh -NoLogo -NoProfile -File \"$(git rev-parse --show-toplevel)/scripts/auto-git-stop-hook.ps1\"",
+            "commandWindows": "pwsh -NoLogo -NoProfile -Command \"$r = (git rev-parse --show-toplevel).Trim(); & (Join-Path $r 'scripts/auto-git-stop-hook.ps1')\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh -NoLogo -NoProfile -File \"$(git rev-parse --show-toplevel)/scripts/auto-git-stop-hook.ps1\"",
+            "commandWindows": "pwsh -NoLogo -NoProfile -Command \"$r = (git rev-parse --show-toplevel).Trim(); & (Join-Path $r 'scripts/auto-git-stop-hook.ps1')\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh -NoLogo -NoProfile -File \"$(git rev-parse --show-toplevel)/scripts/auto-git-stop-hook.ps1\"",
+            "commandWindows": "pwsh -NoLogo -NoProfile -Command \"$r = (git rev-parse --show-toplevel).Trim(); & (Join-Path $r 'scripts/auto-git-stop-hook.ps1')\"",
+            "timeout": 15,
+            "statusMessage": "Checking completed task handoff for Auto Git"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "other",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh -NoLogo -NoProfile -File \"$(git rev-parse --show-toplevel)/scripts/auto-git-stop-hook.ps1\"",
+            "commandWindows": "pwsh -NoLogo -NoProfile -Command \"$r = (git rev-parse --show-toplevel).Trim(); & (Join-Path $r 'scripts/auto-git-stop-hook.ps1')\"",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}
