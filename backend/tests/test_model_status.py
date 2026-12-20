@@ -52,9 +52,14 @@ def test_status_api_reports_available_models_and_capabilities(monkeypatch, tmp_p
         "face_alignment": True,
         "protection_experiment": True,
         "independent_arcface_evaluation": True,
+        "identity_studio_model_file_available": False,
     }
-    assert len(payload["models"]) == 3
+    assert len(payload["models"]) == 4
     for model in payload["models"]:
+        if model["id"] == "inswapper":
+            assert model["status"] == "missing"
+            assert model["loaded"] is False
+            continue
         assert model["available"] is True
         assert model["loaded"] is True
         assert model["file_present"] is True

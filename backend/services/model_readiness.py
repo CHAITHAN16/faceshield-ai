@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import RLock
 
 from backend.services import face_detection, identity_protection, recognition_evaluation
+from backend.services.face_swap.runtime import get_runtime_manager
 
 _CACHE_LOCK = RLock()
 _STATUS_CACHE: dict | None = None
@@ -91,6 +92,7 @@ def _capabilities(models: list[dict]) -> dict:
             for model_id in ("mediapipe_face_landmarker", "facenet_vggface2", "arcface_buffalo_l")
         ),
         "independent_arcface_evaluation": by_id.get("arcface_buffalo_l", False),
+        "identity_studio_model_file_available": by_id.get("inswapper", False),
     }
 
 
@@ -104,16 +106,25 @@ def get_model_status(*, refresh: bool = False) -> dict:
     global _STATUS_CACHE
     with _CACHE_LOCK:
         if _STATUS_CACHE is not None and not refresh:
-            return deepcopy(_STATUS_CACHE)
+            payload = deepcopy(_STATUS_CACHE)
+        else:
+            models = [_inspect_model(definition) for definition in _model_definitions()]
+            _STATUS_CACHE = {
+                "success": True,
+                "checked_at": datetime.now(timezone.utc).isoformat(),
+                "models": models,
+                "capabilities": _capabilities(models),
+            }
+            payload = deepcopy(_STATUS_CACHE)
 
-        models = [_inspect_model(definition) for definition in _model_definitions()]
-        _STATUS_CACHE = {
-            "success": True,
-            "checked_at": datetime.now(timezone.utc).isoformat(),
-            "models": models,
-            "capabilities": _capabilities(models),
-        }
-        return deepcopy(_STATUS_CACHE)
+        # The Identity Studio runtime reports file readiness without loading
+        # the swap model. It is refreshed on each request so a later explicit
+        # load is visible even when the other model checks remain cached.
+        payload["models"] = [
+            model for model in payload["models"] if model["id"] != "inswapper"
+        ] + get_runtime_manager().status()["models"]
+        payload["capabilities"] = _capabilities(payload["models"])
+        return payload
 
 
 def clear_model_status_cache() -> None:
