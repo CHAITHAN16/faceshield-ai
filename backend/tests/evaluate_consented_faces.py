@@ -440,5 +440,26 @@ def test_alignment_delta_maps_back_to_source_coordinates_with_bound():
     assert float(np.max(np.abs(mapped))) <= 2.0
 
 
+def test_quality_metrics_report_psnr_ssim_and_actual_bound():
+    original = np.full((24, 24, 3), 100, dtype=np.uint8)
+    protected = original.copy()
+    protected[8:12, 8:12] += 2
+    metrics = quality_metrics(original, protected, epsilon=2.0)
+    assert metrics["psnr_db"] > 0
+    assert 0 <= metrics["ssim"] <= 1
+    assert metrics["perturbation"]["measured_linf_pixel_values"] == 2
+    assert metrics["perturbation"]["within_bound"] is True
+
+
+def test_jpeg_and_resize_transforms_preserve_pair_dimensions():
+    original = np.full((32, 40, 3), 120, dtype=np.uint8)
+    protected = original.copy()
+    protected[10:20, 10:20] = 124
+    for transform in ("jpeg_quality_85", "resize_75pct_roundtrip"):
+        transformed_original, transformed_protected = transform_pair(original, protected, transform)
+        assert transformed_original.shape == original.shape
+        assert transformed_protected.shape == original.shape
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
