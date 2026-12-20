@@ -83,7 +83,10 @@ def align_face(image: np.ndarray, landmarks) -> tuple[np.ndarray, np.ndarray]:
 def _model_embedding(model, image_rgb: np.ndarray, torch):
     tensor = torch.from_numpy(np.ascontiguousarray(image_rgb.transpose(2, 0, 1))).float().unsqueeze(0)
     tensor = (tensor - 127.5) / 127.5
-    output = model(tensor)
+    return _normalize_embedding(model(tensor), torch)
+
+
+def _normalize_embedding(output, torch):
     if isinstance(output, (tuple, list)):
         output = output[0]
     output = output.reshape(output.shape[0], -1)
@@ -113,7 +116,6 @@ def optimize_aligned_crop(clean_crop: np.ndarray, model, *, epsilon: float,
     initial = clean if candidate_crop is None else torch.from_numpy(
         np.ascontiguousarray(candidate_crop)
     ).float().unsqueeze(0)
-    clean_tensor = (clean.permute(0, 3, 1, 2) - 127.5) / 127.5
     with torch.no_grad():
         clean_embedding = _model_embedding(model, clean_crop, torch)
     candidate = initial.detach().clone()
@@ -129,7 +131,7 @@ def optimize_aligned_crop(clean_crop: np.ndarray, model, *, epsilon: float,
     for _ in range(steps):
         candidate = candidate.detach().requires_grad_(True)
         candidate_tensor = (candidate.permute(0, 3, 1, 2) - 127.5) / 127.5
-        embedding = _model_embedding(model, candidate_tensor, torch)
+        embedding = _normalize_embedding(model(candidate_tensor), torch)
         similarity = torch.nn.functional.cosine_similarity(clean_embedding, embedding, dim=1).mean()
         gradient = torch.autograd.grad(similarity, candidate, only_inputs=True)[0]
         if not bool(torch.isfinite(gradient).all().item()) or not bool(torch.count_nonzero(gradient).item()):
@@ -182,13 +184,6 @@ def optimize_image(original: np.ndarray, faces, model, *, epsilon: float,
         protected = np.clip(protected, 0.0, 255.0)
         face_stats.append({"face_index": index, **optimizer_stats})
     return np.rint(protected).astype(np.uint8), face_stats
-
-
-def embedding_similarity(model, image: np.ndarray, face, torch) -> float:
-    crop, _ = align_face(image, face.landmarks)
-    with torch.no_grad():
-        embedding = _model_embedding(model, crop, torch)
-    return float(embedding[0].dot(embedding[0]).item())
 
 
 def compare_face_embeddings(model, original: np.ndarray, protected: np.ndarray, faces) -> list[dict]:
@@ -375,7 +370,7 @@ def run(input_dir: Path, epsilon: float, steps: int, step_size: float) -> dict:
             "settings": {"epsilon_pixel_values": epsilon, "steps": steps, "step_size": step_size,
                          "robustness_transforms": ["jpeg_quality_85", "resize_75pct_roundtrip"]},
             "model_loading": {"load_seconds": model_load_seconds, "error": model_load_error,
-                              "converted_once_for_run": bool(model)},
+                              "converted_once_for_run": model is not None},
             "processing_seconds_total": time.perf_counter() - started,
             "peak_process_rss_mib": peak_rss_mib(),
             "independent_model_validation": {
