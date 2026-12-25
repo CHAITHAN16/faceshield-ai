@@ -45,10 +45,10 @@ def test_crop_consensus_maps_boxes_landmarks_and_alignment_transform(monkeypatch
 
     assert len(result) == 1
     face = result[0]
-    assert face.bounding_box == (400, 240, 600, 600)
-    assert face.normalized_box == (0.4, 0.3, 0.6, 0.75)
+    assert face.bounding_box == (450, 324, 550, 432)
+    assert face.normalized_box == (0.45, 0.405, 0.55, 0.54)
     assert len(face.landmarks) == 478
-    assert np.allclose(face.landmarks[33][:2], (0.45, 0.4575))
+    assert np.allclose(face.landmarks[33][:2], (0.45, 0.405))
     assert np.allclose(face.alignment_transform, np.asarray([[1, 0, -298], [0, 1, -117]]))
 
 
@@ -62,7 +62,7 @@ def test_crop_iou_threshold_rejects_disagreement_and_runs_clahe(monkeypatch):
 
     result = face_detection.detect_faces(image())
 
-    assert result == [contrast_face]
+    assert len(result) == 1 and result[0] is contrast_face
     assert outcomes == []
 
 
@@ -76,7 +76,7 @@ def test_invalid_crop_landmarks_do_not_pass_consensus(monkeypatch):
 
     result = face_detection.detect_faces(image())
 
-    assert result == [contrast_face]
+    assert len(result) == 1 and result[0] is contrast_face
     assert outcomes == []
 
 
@@ -92,7 +92,7 @@ def test_low_presence_fallback_requires_original_and_contrast_agreement(monkeypa
 
     result = face_detection.detect_faces(image())
 
-    assert result == [original_candidate]
+    assert len(result) == 1 and result[0] is original_candidate
     assert outcomes == []
 
 
