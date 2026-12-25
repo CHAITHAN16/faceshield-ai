@@ -219,8 +219,11 @@ def _map_crop_observation(face: FaceObservation, bounds, image_shape) -> FaceObs
     )
     transform = face.alignment_transform
     if transform is not None:
-        crop_to_original = np.asarray([[1.0, 0.0, -x0], [0.0, 1.0, -y0]], dtype=np.float64)
-        transform = np.asarray(transform, dtype=np.float64) @ crop_to_original
+        crop_to_original = np.asarray(
+            [[1.0, 0.0, -x0], [0.0, 1.0, -y0], [0.0, 0.0, 1.0]], dtype=np.float64
+        )
+        transform_homogeneous = np.vstack((np.asarray(transform, dtype=np.float64), [0.0, 0.0, 1.0]))
+        transform = (transform_homogeneous @ crop_to_original)[:2]
     return FaceObservation(box, (nx0, ny0, nx1, ny1), points, face.aligned_crop, transform)
 
 
