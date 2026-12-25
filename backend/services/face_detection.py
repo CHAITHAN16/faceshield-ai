@@ -181,6 +181,17 @@ def _matching_observations(
     return matches
 
 
+def _deduplicate_observations(faces: list[FaceObservation], *, threshold: float = 0.8) -> list[FaceObservation]:
+    accepted: list[FaceObservation] = []
+    for face in faces:
+        if not _valid_fallback_observation(face):
+            continue
+        if any(_box_iou(face, existing) >= threshold for existing in accepted):
+            continue
+        accepted.append(face)
+    return accepted
+
+
 def _center_crop(image: np.ndarray, region: tuple[float, float, float, float]):
     height, width = image.shape[:2]
     left, top, right, bottom = region
@@ -218,7 +229,10 @@ def _crop_observations(image: np.ndarray, detector) -> list[list[FaceObservation
     for region in CENTER_CROP_REGIONS:
         crop, bounds = _center_crop(image, region)
         detections = _run_detector(crop, detector)
-        views.append([_map_crop_observation(face, bounds, image.shape) for face in detections])
+        views.append([
+            _map_crop_observation(face, bounds, image.shape)
+            for face in detections if _valid_fallback_observation(face)
+        ])
     return views
 
 
@@ -243,17 +257,17 @@ def detect_faces(image: np.ndarray) -> list[FaceObservation]:
         return standard
 
     crop_views = _crop_observations(original, detector)
-    crop_matches = _matching_observations(crop_views[0], crop_views[1])
+    crop_matches = _deduplicate_observations(_matching_observations(crop_views[0], crop_views[1]))
     if crop_matches:
         return crop_matches
 
     enhanced = _enhance_contrast(original)
     contrast_faces = _run_detector(enhanced, detector)
-    valid_contrast_faces = [face for face in contrast_faces if _valid_fallback_observation(face)]
+    valid_contrast_faces = _deduplicate_observations(contrast_faces)
     if valid_contrast_faces:
         return valid_contrast_faces
 
     low_detector = _get_low_presence_detector()
     low_original = _run_detector(original, low_detector)
     low_enhanced = _run_detector(enhanced, low_detector)
-    return _matching_observations(low_original, low_enhanced)
+    return _deduplicate_observations(_matching_observations(low_original, low_enhanced))
