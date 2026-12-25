@@ -33,3 +33,6 @@ backend/models/recognition/auraface.onnx
 
 # Local consented evaluation photographs
 consented_faces/
+
+# Local public-figure smoke-test photographs
+test_data/public_figure_smoke_test/
