@@ -140,6 +140,20 @@ def _valid_fallback_observation(face: FaceObservation) -> bool:
     box = np.asarray(face.normalized_box, dtype=np.float64)
     if points.shape != (LANDMARK_COUNT, 3) or not np.isfinite(points).all() or not np.isfinite(box).all():
         return False
+    pixel_box = np.asarray(face.bounding_box, dtype=np.float64)
+    if pixel_box.shape != (4,) or not np.isfinite(pixel_box).all():
+        return False
+    if pixel_box[0] < 0 or pixel_box[1] < 0 or pixel_box[2] <= pixel_box[0] or pixel_box[3] <= pixel_box[1]:
+        return False
+    if not isinstance(face.aligned_crop, np.ndarray):
+        return False
+    if face.aligned_crop.shape != (OUTPUT_SIZE, OUTPUT_SIZE, 3) or face.aligned_crop.dtype != np.uint8:
+        return False
+    if face.alignment_transform is None:
+        return False
+    transform = np.asarray(face.alignment_transform, dtype=np.float64)
+    if transform.shape != (2, 3) or not np.isfinite(transform).all():
+        return False
     if np.any(points[:, :2] < -0.02) or np.any(points[:, :2] > 1.02):
         return False
     x0, y0, x1, y1 = box
