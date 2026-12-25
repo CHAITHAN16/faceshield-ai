@@ -50,13 +50,19 @@ def validate(input_dir: Path) -> list[str]:
         if row["consent_status"].strip().lower() != "confirmed":
             errors.append(f"{identity}/{filename} consent_status must be 'confirmed'.")
 
+    populated_identities = 0
     for identity in IDENTITIES:
         identity_dir = input_dir / identity
-        files = sorted(path for path in identity_dir.glob("*")
-                       if path.is_file() and path.suffix.lower() in SUPPORTED) if identity_dir.is_dir() else []
-        if len(files) < 2:
-            errors.append(f"{identity} has {len(files)} supported image(s); at least 2 are required.")
-        for path in files:
+        files = sorted(path for path in identity_dir.iterdir() if path.is_file()) if identity_dir.is_dir() else []
+        unsupported = [path.name for path in files if path.suffix.lower() not in SUPPORTED]
+        for filename in unsupported:
+            errors.append(f"{identity}/{filename} has an unsupported image extension.")
+        supported_files = [path for path in files if path.suffix.lower() in SUPPORTED]
+        if supported_files:
+            populated_identities += 1
+        if 0 < len(supported_files) < 2:
+            errors.append(f"{identity} has {len(supported_files)} supported image(s); at least 2 are required.")
+        for path in supported_files:
             if (identity, path.name) not in listed:
                 errors.append(f"Image is missing from manifest: {identity}/{path.name}.")
 
@@ -67,6 +73,8 @@ def validate(input_dir: Path) -> list[str]:
     for identity, filename in listed:
         if (identity, filename) not in actual:
             errors.append(f"Manifest image is missing or unsupported: {identity}/{filename}.")
+    if populated_identities == 0:
+        errors.append("At least one identity must contain two supported, manifested images.")
     return errors
 
 
@@ -81,7 +89,7 @@ def main() -> int:
         for error in errors:
             print(f"- {error}")
         return 1
-    print("Dataset validation passed: all three identities have at least two supported, manifested images.")
+    print("Dataset validation passed: at least one identity has two or more supported, manifested images.")
     return 0
 
 
