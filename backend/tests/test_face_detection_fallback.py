@@ -33,6 +33,23 @@ def test_default_detection_returns_unchanged_without_running_fallbacks(monkeypat
     assert len(calls) == 1
 
 
+def test_low_presence_detector_is_separate_and_does_not_change_default(monkeypatch):
+    thresholds = []
+    monkeypatch.setattr(face_detection, "_DETECTOR", None)
+    monkeypatch.setattr(face_detection, "_LOW_PRESENCE_DETECTOR", None)
+    monkeypatch.setattr(
+        face_detection,
+        "_make_detector",
+        lambda *, min_face_presence_confidence=0.5: thresholds.append(min_face_presence_confidence) or object(),
+    )
+
+    standard = face_detection._get_detector()
+    low_presence = face_detection._get_low_presence_detector()
+
+    assert standard is not low_presence
+    assert thresholds == [0.5, 0.1]
+
+
 def test_crop_consensus_maps_boxes_landmarks_and_alignment_transform(monkeypatch):
     # The same original-space box represented in both crop coordinate systems.
     first = observation((0.25, 0.25, 0.75, 0.75))
