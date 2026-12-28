@@ -16,7 +16,16 @@ This detector is scoped to facial manipulation patterns represented by its train
 
 The checkpoint is hosted by the [official DeepfakeBench v1.0.1 release](https://github.com/SCLBD/DeepfakeBench/releases/tag/v1.0.1). The release is 87,763,531 bytes (about 83.7 MiB); the matching upstream Xception architecture and detector use a two-class 256×256 RGB input with per-channel mean/std 0.5. The project already includes CPU PyTorch, so this release can run without adding a dependency or downloading a dataset. Python 3.12 CPU inference is supported by the existing Torch environment. The repository's license is [CC BY-NC 4.0](https://github.com/SCLBD/DeepfakeBench/blob/main/LICENSE); retain attribution and observe its noncommercial condition. FaceForensics++ itself has separate access and use terms; no dataset is needed at inference time.
 
-The application never downloads weights. Keep the release checkpoint outside Git at `~/.cache/faceshield-ai/models/image-deepfake/xception_best.pth`, or configure `FACESHIELD_XCEPTION_CHECKPOINT` to another local path. The API reports the image-analysis capability unavailable until the checkpoint loads. The backend uses strict state-dictionary loading and CPU inference; a missing or incompatible checkpoint returns a generic 503 while detailed diagnostics remain in backend logs.
+The application never downloads weights. Keep the release checkpoint outside Git at `~/.cache/faceshield-ai/models/image-deepfake/xception_best.pth`, or configure `FACESHIELD_XCEPTION_CHECKPOINT` to another local path. To provision it manually from the official release:
+
+```bash
+mkdir -p ~/.cache/faceshield-ai/models/image-deepfake
+curl -fL https://github.com/SCLBD/DeepfakeBench/releases/download/v1.0.1/xception_best.pth \
+  -o ~/.cache/faceshield-ai/models/image-deepfake/xception_best.pth
+echo 'dd61186f9ac8e99aae85982cae338b555dfaeef042f6b699e5a55cae3998ba47  ~/.cache/faceshield-ai/models/image-deepfake/xception_best.pth' | sha256sum -c -
+```
+
+The API reports the image-analysis capability unavailable until the checkpoint loads. The backend uses strict state-dictionary loading and CPU inference; a missing or incompatible checkpoint returns a generic 503 while detailed diagnostics remain in backend logs.
 
 Model sources: [DeepfakeBench release](https://github.com/SCLBD/DeepfakeBench/releases/tag/v1.0.1), [Xception configuration](https://github.com/SCLBD/DeepfakeBench/blob/v1.0.1/training/config/detector/xception.yaml), and [Xception detector score implementation](https://github.com/SCLBD/DeepfakeBench/blob/v1.0.1/training/detectors/xception_detector.py).
 
