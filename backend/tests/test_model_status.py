@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from backend import main
-from backend.services import face_detection, identity_protection, model_readiness, recognition_evaluation
+from backend.services import face_detection, identity_protection, image_deepfake, model_readiness, recognition_evaluation
 
 
 @pytest.fixture(autouse=True)
@@ -29,6 +29,7 @@ def model_files(tmp_path: Path):
         "mediapipe_face_landmarker": tmp_path / "face_landmarker.task",
         "facenet_vggface2": tmp_path / "facenet.pt",
         "auraface": tmp_path / "auraface.onnx",
+        "xception_ffpp_c23": tmp_path / "xception_best.pth",
     }
     for path in files.values():
         path.write_bytes(b"test fixture only")
@@ -39,12 +40,14 @@ def set_model_paths(monkeypatch, files):
     monkeypatch.setattr(face_detection, "MODEL_PATH", files["mediapipe_face_landmarker"])
     monkeypatch.setattr(identity_protection, "FACENET_CHECKPOINT", files["facenet_vggface2"])
     monkeypatch.setattr(recognition_evaluation, "AURAFACE_CHECKPOINT", files["auraface"])
+    monkeypatch.setattr(image_deepfake, "CHECKPOINT_PATH", files["xception_ffpp_c23"])
 
 
-def patch_loaders(monkeypatch, *, mediapipe=None, facenet=None, arcface=None):
+def patch_loaders(monkeypatch, *, mediapipe=None, facenet=None, arcface=None, xception=None):
     monkeypatch.setattr(face_detection, "load_face_detector", mediapipe or (lambda: object()))
     monkeypatch.setattr(identity_protection, "load_facenet_model", facenet or (lambda: object()))
     monkeypatch.setattr(recognition_evaluation, "load_arcface_session", arcface or (lambda: object()))
+    monkeypatch.setattr(image_deepfake, "model_ready", xception or (lambda: object()))
 
 
 def test_status_api_reports_available_models_and_capabilities(monkeypatch, tmp_path):
@@ -56,8 +59,8 @@ def test_status_api_reports_available_models_and_capabilities(monkeypatch, tmp_p
     assert payload["checked_at"]
     assert payload["summary"] == {
         "status": "operational",
-        "available_models": 3,
-        "model_count": 4,
+        "available_models": 4,
+        "model_count": 5,
     }
     assert payload["capabilities"] == {
         "face_detection": True,
@@ -65,9 +68,10 @@ def test_status_api_reports_available_models_and_capabilities(monkeypatch, tmp_p
         "protection_experiment": True,
         "independent_auraface_evaluation": True,
         "independent_arcface_evaluation": True,
+        "image_deepfake_detection": True,
         "identity_studio_model_file_available": False,
     }
-    assert len(payload["models"]) == 4
+    assert len(payload["models"]) == 5
     for model in payload["models"]:
         if model["id"] == "inswapper":
             assert model["status"] == "missing"
@@ -89,6 +93,7 @@ def test_status_api_reports_available_models_and_capabilities(monkeypatch, tmp_p
         ("mediapipe_face_landmarker", "face_detection"),
         ("facenet_vggface2", "protection_experiment"),
         ("auraface", "independent_auraface_evaluation"),
+        ("xception_ffpp_c23", "image_deepfake_detection"),
     ],
 )
 def test_missing_model_is_reported_without_claiming_capability(
