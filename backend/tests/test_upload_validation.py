@@ -27,7 +27,7 @@ def test_accepts_supported_images_and_returns_rgb_pixels(image_format):
     ("contents", "status_code", "message"),
     [
         (b"", 400, "No image was uploaded"),
-        (b"not an image", 400, "not a valid readable image"),
+        (b"not an image", 400, "not a valid image"),
         (encoded_image("BMP"), 415, "Only JPG, PNG and WebP images are supported"),
         (b"x" * (10 * 1024 * 1024 + 1), 413, "10 MB limit"),
         (encoded_image(size=(5001, 5000)), 413, "dimensions exceed"),

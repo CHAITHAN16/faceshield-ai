@@ -15,7 +15,12 @@ from backend.services.face_detection import FaceDetectionError, detect_faces
 from backend.services.identity_protection import ProtectionError, evaluate_protected_image, protect_image
 from backend.services.recognition_evaluation import RecognitionEvaluationError, evaluate_arcface
 from backend.services.model_readiness import get_model_status
-from backend.services.uploads import UploadValidationError, read_image_upload
+from backend.services.uploads import (
+    MAX_IMAGE_PIXELS,
+    MAX_IMAGE_UPLOAD_BYTES,
+    UploadValidationError,
+    read_image_upload,
+)
 
 app = FastAPI(
     title="FaceShield AI",
@@ -25,6 +30,8 @@ app = FastAPI(
 
 logger = logging.getLogger(__name__)
 
+# Retain the original module constant for existing imports and callers.
+MAX_FILE_SIZE = MAX_IMAGE_UPLOAD_BYTES
 ALLOWED_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
 
 
