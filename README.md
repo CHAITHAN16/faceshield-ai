@@ -30,6 +30,14 @@ The API reports the image-analysis capability unavailable until the checkpoint l
 
 Model sources: [DeepfakeBench release](https://github.com/SCLBD/DeepfakeBench/releases/tag/v1.0.1), [Xception configuration](https://github.com/SCLBD/DeepfakeBench/blob/v1.0.1/training/config/detector/xception.yaml), and [Xception detector score implementation](https://github.com/SCLBD/DeepfakeBench/blob/v1.0.1/training/detectors/xception_detector.py).
 
+## Video frame analysis
+
+`POST /api/video/analyze` accepts MP4, MOV and WebM containers when the installed OpenCV video decoder can open and decode their video stream. The current OpenCV 4.10.0 build includes FFmpeg support; an external `ffmpeg` executable is not required. Uploads are limited to 100 MiB, 120 seconds, and 7680×4320 source dimensions. Frames are resized, preserving aspect ratio, to no more than 1280×720 before face detection and Xception inference. The service validates stream metadata and confirms an initial frame decodes; unsupported codecs or corrupt/missing video streams return a client error.
+
+Sampling uses the midpoint of temporal bins spaced about two seconds apart, with no more than 30 frame attempts per video. It does not decode every frame. Each decoded frame is passed to the existing image-analysis service. The report includes per-frame timestamp, fake-class score, face count/status, skipped decode frames, failed inference frames, codec and source/processing resolutions. No-face frames have no score and do not enter aggregation. The overall fake-class score is the median of scored frames, so one high frame alone cannot mark the whole video manipulated. The same provisional 0.35/0.65 presentation bands are used; scores remain uncalibrated outputs, not confidence. If no sampled frame has a detected face, the overall result is uncertain with no score.
+
+The frontend previews the selected video, shows the overall result and sampled frame timeline, and downloads the complete response as a JSON report. Video analysis reuses the installed Xception checkpoint; it downloads no additional weights or datasets. It can miss manipulations between samples, non-facial edits, and methods unlike FaceForensics++ c23 training data. It is not a general AI-generated video detector.
+
 ### Model files and license scope
 
 Model weights are deliberately not downloaded by the application or stored in this repository. The FaceNet-PyTorch implementation is MIT-licensed; the VGGFace2 checkpoint and its training-data provenance have separate terms and should be used only for the research evaluation approved for this project. InsightFace states that its public pretrained model packs, including `buffalo_l`, are for non-commercial research use. Commercial deployment or redistribution requires separate rights. Check the current upstream terms before use:
