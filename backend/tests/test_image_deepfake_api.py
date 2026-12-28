@@ -32,6 +32,7 @@ def test_image_analyze_reuses_validated_upload_and_returns_result(monkeypatch):
         "prediction": "uncertain",
         "raw_model_score": 0.5,
         "score_interpretation": "Uncalibrated score, not confidence.",
+        "score_aggregation": "Maximum fake-class score across detected faces.",
         "thresholds": {"potentially_real_max": 0.35, "potentially_manipulated_min": 0.65},
         "face_count": 1,
         "face_scores": [0.5],

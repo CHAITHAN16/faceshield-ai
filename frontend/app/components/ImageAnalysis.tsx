@@ -8,6 +8,7 @@ type ImageAnalysisResponse = {
   prediction: "potentially_real" | "potentially_manipulated" | "uncertain";
   raw_model_score: number | null;
   score_interpretation: string;
+  score_aggregation: string;
   thresholds: { potentially_real_max: number; potentially_manipulated_min: number };
   face_count: number;
   face_scores: number[];
@@ -53,6 +54,7 @@ export function ImageAnalysis({ file }: { file: File | null }) {
       <div className="image-analysis-summary"><span>Assessment</span><strong>{LABELS[result.prediction]}</strong><span>Raw model score</span><strong>{result.raw_model_score === null ? "Not available" : result.raw_model_score.toFixed(4)}</strong><span>Faces analysed</span><strong>{result.face_count}</strong><span>CPU processing time</span><strong>{result.processing_time_seconds.toFixed(2)} s</strong></div>
       <p>{result.message}</p>
       <small>{result.score_interpretation} Decision bands: potentially real ≤ {result.thresholds.potentially_real_max.toFixed(2)}; potentially manipulated ≥ {result.thresholds.potentially_manipulated_min.toFixed(2)}; between them is uncertain.</small>
+      <small>Image score: {result.score_aggregation}</small>
       {result.face_scores.length > 1 && <small>Per-face fake-class scores: {result.face_scores.map((score, index) => `Face ${index + 1}: ${score.toFixed(4)}`).join(" · ")}</small>}
       <small>Model: {result.model.name} · {result.model.version}</small>
     </div>}
