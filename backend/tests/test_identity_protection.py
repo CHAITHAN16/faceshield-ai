@@ -155,7 +155,7 @@ def test_protect_api_surfaces_model_loading_failure(monkeypatch):
     monkeypatch.setattr(main, "protect_image", unavailable)
     response = TestClient(main.app).post("/api/face/protect", files={"file": ("face.png", encoded_image(), "image/png")})
     assert response.status_code == 503
-    assert response.json()["detail"] == "FaceNet checkpoint unavailable"
+    assert response.json()["detail"] == "The protection experiment is temporarily unavailable."
 
 
 def test_invalid_parameter_is_reported_by_api(monkeypatch):
