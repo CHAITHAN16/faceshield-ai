@@ -32,12 +32,14 @@ const availableStatus = {
     protection_experiment: true,
     independent_auraface_evaluation: true,
     independent_arcface_evaluation: true,
+    image_deepfake_detection: true,
   },
-  summary: { status: "operational", available_models: 3, model_count: 4 },
+  summary: { status: "operational", available_models: 4, model_count: 5 },
   models: [
     { id: "mediapipe_face_landmarker", name: "MediaPipe Face Landmarker", available: true, loaded: true, file_present: true, status: "available", source: "Local project model", capabilities: ["Face detection and alignment"], reason: null },
     { id: "facenet_vggface2", name: "FaceNet InceptionResnetV1 · VGGFace2", available: true, loaded: true, file_present: true, status: "available", source: "Local model cache", capabilities: ["Protection experiment and FaceNet surrogate evaluation"], reason: null },
     { id: "auraface", name: "AuraFace · 512-dimensional recognition model", available: true, ready: true, loaded: true, file_present: true, status: "available", source: "Local project model", capabilities: ["Independent AuraFace evaluation"], reason: null },
+    { id: "xception_ffpp_c23", name: "DeepfakeBench Xception (FaceForensics++ c23)", available: true, ready: true, loaded: true, file_present: true, status: "available", source: "Local user cache", capabilities: ["Image facial manipulation analysis"], reason: null },
   ],
 };
 
@@ -56,7 +58,8 @@ test("renders every available model and enables protection only when capability 
   assert.match(html, /Model readiness/);
   assert.match(html, /Backend operational/);
   assert.match(html, /AuraFace/);
-  assert.equal((html.match(/>Available<\/span>/g) || []).length, 3);
+  assert.match(html, /DeepfakeBench Xception/);
+  assert.equal((html.match(/>Available<\/span>/g) || []).length, 4);
   assert.equal(canRunProtectionExperiment(availableStatus, false, ""), true);
 });
 
