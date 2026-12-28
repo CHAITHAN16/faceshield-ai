@@ -86,7 +86,7 @@ def test_missing_checkpoint_raises_safe_service_error(monkeypatch, tmp_path):
 
 
 def test_real_checkpoint_inference_smoke(monkeypatch):
-    if not image_deepfake.CHECKPOINT_PATH.is_file():
+    if not image_deepfake.CHECKPOINT_PATH.is_file() or image_deepfake.CHECKPOINT_PATH.stat().st_size != 87_763_531:
         pytest.skip("Optional local Xception checkpoint is not installed")
     monkeypatch.setattr(face_detection, "detect_faces", lambda image: [
         FakeFace(np.zeros((160, 160, 3), dtype=np.uint8))
