@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, timezone
+import logging
 from pathlib import Path
 from threading import RLock
 
@@ -12,6 +13,7 @@ from backend.services.face_swap.runtime import get_runtime_manager
 
 _CACHE_LOCK = RLock()
 _STATUS_CACHE: dict | None = None
+logger = logging.getLogger(__name__)
 
 
 def _model_definitions():
@@ -61,6 +63,7 @@ def _inspect_model(definition: dict) -> dict:
         "id": definition["id"],
         "name": definition["name"],
         "available": False,
+        "ready": False,
         "loaded": False,
         "file_present": file_present,
         "status": "missing" if not file_present else "error",
@@ -75,15 +78,16 @@ def _inspect_model(definition: dict) -> dict:
     try:
         definition["loader"]()
     except Exception as exc:
+        logger.warning("Model readiness check failed for %s", definition["id"], exc_info=True)
         result["reason"] = _failure_reason(exc)
         return result
 
-    result.update(available=True, loaded=True, status="available")
+    result.update(available=True, ready=True, loaded=True, status="available")
     return result
 
 
 def _capabilities(models: list[dict]) -> dict:
-    by_id = {model["id"]: model["available"] for model in models}
+    by_id = {model["id"]: model.get("ready", model["available"]) for model in models}
     return {
         "face_detection": by_id.get("mediapipe_face_landmarker", False),
         "face_alignment": by_id.get("mediapipe_face_landmarker", False),
@@ -126,6 +130,11 @@ def get_model_status(*, refresh: bool = False) -> dict:
             model for model in payload["models"] if model["id"] != "inswapper"
         ] + get_runtime_manager().status()["models"]
         payload["capabilities"] = _capabilities(payload["models"])
+        payload["summary"] = {
+            "status": "operational" if payload["capabilities"]["face_detection"] else "degraded",
+            "available_models": sum(bool(model["available"]) for model in payload["models"]),
+            "model_count": len(payload["models"]),
+        }
         return payload
 
 
