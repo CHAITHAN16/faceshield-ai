@@ -2,11 +2,10 @@
 
 import { ChangeEvent, DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { canRunProtectionExperiment, ModelReadiness, ModelReadinessResponse } from "./model-readiness";
+import { api, userFacingApiError } from "./lib/api";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
-
 type FaceResult = {
   index: number;
   bounding_box: { pixel: { x_min: number; y_min: number; x_max: number; y_max: number }; normalized: { x_min: number; y_min: number; x_max: number; y_max: number } };
@@ -52,15 +51,11 @@ function UploadWorkspace() {
     setModelStatusLoading(true);
     setModelStatusError("");
     try {
-      const response = await fetch(`${API_URL}/api/models/status${refresh ? "?refresh=true" : ""}`);
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.detail || `Model readiness check failed (${response.status}).`);
+      const payload = await api.get<ModelReadinessResponse>(`/api/models/status${refresh ? "?refresh=true" : ""}`);
       setModelStatus(payload as ModelReadinessResponse);
     } catch (cause) {
       setModelStatus(null);
-      setModelStatusError(cause instanceof Error && cause.message === "Failed to fetch"
-        ? "Could not connect to the FaceShield API. Start the backend and try again."
-        : cause instanceof Error ? cause.message : "Model readiness check failed.");
+      setModelStatusError(userFacingApiError(cause, "Model readiness check failed."));
     } finally {
       setModelStatusLoading(false);
     }
@@ -86,13 +81,10 @@ function UploadWorkspace() {
     if (!file || loading) return;
     setLoading(true); setError(""); setResult(null);
     try {
-      const body = new FormData(); body.append("file", file);
-      const response = await fetch(`${API_URL}/api/face/detect`, { method: "POST", body });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.detail || `Face detection failed (${response.status}).`);
+      const payload = await api.upload<DetectionResult>("/api/face/detect", file);
       setResult(payload as DetectionResult);
     } catch (cause) {
-      setError(cause instanceof Error && cause.message === "Failed to fetch" ? "Could not connect to the FaceShield API. Start the backend and try again." : cause instanceof Error ? cause.message : "Face detection failed. Please try again.");
+      setError(userFacingApiError(cause, "Face detection failed. Please try again."));
     } finally { setLoading(false); }
   }
 
@@ -100,13 +92,10 @@ function UploadWorkspace() {
     if (!file || protecting) return;
     setProtecting(true); setError(""); setProtection(null);
     try {
-      const body = new FormData(); body.append("file", file);
-      const response = await fetch(`${API_URL}/api/face/protect`, { method: "POST", body });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(payload?.detail || `Protection experiment failed (${response.status}).`);
+      const payload = await api.upload<ProtectionResult>("/api/face/protect", file);
       setProtection(payload as ProtectionResult);
     } catch (cause) {
-      setError(cause instanceof Error && cause.message === "Failed to fetch" ? "Could not connect to the FaceShield API. Start the backend and try again." : cause instanceof Error ? cause.message : "Protection experiment failed. Please try again.");
+      setError(userFacingApiError(cause, "Protection experiment failed. Please try again."));
     } finally { setProtecting(false); }
   }
 
