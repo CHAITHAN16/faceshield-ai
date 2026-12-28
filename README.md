@@ -29,6 +29,10 @@ This pinned research stack uses Python 3.12-compatible CPU PyTorch 2.2.2 / torch
 
 The frontend keeps the uploaded original preview, offers separate face detection and protection actions, and displays/downloads the output with surrogate and independent evaluator results. Unit tests use small differentiable stand-ins only for algorithm plumbing; they do not count as model evidence. A separate real-weight smoke test is opt-in:
 
+Image inspection, face detection, and protection share the backend image upload validator. It accepts JPEG, PNG, and WebP, limits encoded uploads to 10 MiB and decoded images to 25 million pixels, verifies the image before decoding, and returns consistent 400/413/415 client errors. Unexpected server failures are logged by the backend and return a generic response without exception text or local paths. Model readiness keeps the existing capability fields and adds a summary plus an explicit `ready` flag; `available` remains supported for existing clients.
+
+The frontend uses a shared typed API client in `frontend/app/lib/api.ts`; requests remain same-origin `/api/...` calls and pass through the existing Next.js rewrite. Set `FACESHIELD_API_URL` in the frontend server environment when the backend is not at `http://localhost:8000`.
+
 ```bash
 FACESHIELD_REAL_MODEL_TESTS=1 FACESHIELD_SMOKE_IMAGE=/path/to/face.jpg backend/.venv/bin/python -m pytest backend/tests/test_protection_real_model.py -v
 ```

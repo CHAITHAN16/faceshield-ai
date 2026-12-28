@@ -54,6 +54,8 @@ function render(props) {
 test("renders every available model and enables protection only when capability is ready", () => {
   const html = render({ status: availableStatus });
   assert.match(html, /Model readiness/);
+  assert.match(html, /Backend operational/);
+  assert.match(html, /AuraFace/);
   assert.equal((html.match(/>Available<\/span>/g) || []).length, 3);
   assert.equal(canRunProtectionExperiment(availableStatus, false, ""), true);
 });

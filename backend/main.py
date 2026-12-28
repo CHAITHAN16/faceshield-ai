@@ -157,7 +157,8 @@ async def protect_image_endpoint(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except ProtectionError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            logger.exception("Protection model is unavailable")
+            raise HTTPException(status_code=503, detail="The protection experiment is temporarily unavailable.") from exc
         except Exception as exc:
             logger.exception("Protection inference failed")
             raise HTTPException(status_code=500, detail="Protection inference failed. Please try again.") from exc
@@ -188,7 +189,8 @@ async def protect_image_endpoint(
             try:
                 metrics = await run_in_threadpool(evaluate_protected_image, image, serialized_output, faces, epsilon)
             except ProtectionError as exc:
-                raise HTTPException(status_code=503, detail=str(exc)) from exc
+                logger.exception("FaceNet output evaluator is unavailable")
+                raise HTTPException(status_code=503, detail="Protection evaluation is temporarily unavailable.") from exc
             except Exception as exc:
                 logger.exception("FaceNet output evaluation failed")
                 raise HTTPException(status_code=500, detail="FaceNet output evaluation failed.") from exc
