@@ -6,8 +6,7 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
@@ -33,16 +32,6 @@ logger = logging.getLogger(__name__)
 # Retain the original module constant for existing imports and callers.
 MAX_FILE_SIZE = MAX_IMAGE_UPLOAD_BYTES
 ALLOWED_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
-
-
-@app.exception_handler(Exception)
-async def unexpected_error_handler(request: Request, exc: Exception):
-    """Log unexpected failures while returning a stable, non-sensitive response."""
-    logger.exception("Unhandled API error for %s %s", request.method, request.url.path)
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "An unexpected server error occurred. Please try again."},
-    )
 
 
 @app.get("/")
