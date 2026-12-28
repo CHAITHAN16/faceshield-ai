@@ -1,5 +1,4 @@
 from io import BytesIO
-import asyncio
 
 import numpy as np
 from fastapi.testclient import TestClient
@@ -30,11 +29,8 @@ def fake_face():
     )
 
 
-def run_inline(function, *args, **kwargs):
-    async def invoke():
-        return function(*args, **kwargs)
-
-    return asyncio.run(invoke())
+async def run_inline(function, *args, **kwargs):
+    return function(*args, **kwargs)
 
 
 def test_face_detector_internal_error_is_not_returned_to_client(monkeypatch):
