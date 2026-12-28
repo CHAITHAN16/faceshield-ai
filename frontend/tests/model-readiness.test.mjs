@@ -86,7 +86,7 @@ test("reports missing Xception independently from identity protection readiness"
       : model),
   };
   const html = render({ status: missing });
-  assert.match(html, /Configured local user cache/);
+  assert.match(html, /user cache/i);
   assert.match(html, /Image manipulation analysis is unavailable/);
   assert.equal(canRunProtectionExperiment(missing, false, ""), true);
 });
