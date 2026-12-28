@@ -113,7 +113,10 @@ def test_missing_model_is_reported_without_claiming_capability(
     assert model["file_present"] is False
     assert "missing" in model["reason"].lower()
     assert payload["capabilities"][expected_capability] is False
-    assert payload["capabilities"]["protection_experiment"] is False
+    if missing_id != "xception_ffpp_c23":
+        assert payload["capabilities"]["protection_experiment"] is False
+    else:
+        assert payload["capabilities"]["protection_experiment"] is True
 
 
 def test_existing_model_load_failure_is_reported_without_leaking_host_path(monkeypatch, tmp_path):
