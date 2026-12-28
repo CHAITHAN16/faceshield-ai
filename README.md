@@ -22,7 +22,8 @@ The application never downloads weights. Keep the release checkpoint outside Git
 mkdir -p ~/.cache/faceshield-ai/models/image-deepfake
 curl -fL https://github.com/SCLBD/DeepfakeBench/releases/download/v1.0.1/xception_best.pth \
   -o ~/.cache/faceshield-ai/models/image-deepfake/xception_best.pth
-echo 'dd61186f9ac8e99aae85982cae338b555dfaeef042f6b699e5a55cae3998ba47  ~/.cache/faceshield-ai/models/image-deepfake/xception_best.pth' | sha256sum -c -
+cd ~/.cache/faceshield-ai/models/image-deepfake
+printf 'dd61186f9ac8e99aae85982cae338b555dfaeef042f6b699e5a55cae3998ba47  xception_best.pth\n' | sha256sum -c -
 ```
 
 The API reports the image-analysis capability unavailable until the checkpoint loads. The backend uses strict state-dictionary loading and CPU inference; a missing or incompatible checkpoint returns a generic 503 while detailed diagnostics remain in backend logs.
