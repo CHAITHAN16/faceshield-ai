@@ -30,12 +30,14 @@ const availableStatus = {
     face_detection: true,
     face_alignment: true,
     protection_experiment: true,
+    independent_auraface_evaluation: true,
     independent_arcface_evaluation: true,
   },
+  summary: { status: "operational", available_models: 3, model_count: 4 },
   models: [
     { id: "mediapipe_face_landmarker", name: "MediaPipe Face Landmarker", available: true, loaded: true, file_present: true, status: "available", source: "Local project model", capabilities: ["Face detection and alignment"], reason: null },
     { id: "facenet_vggface2", name: "FaceNet InceptionResnetV1 · VGGFace2", available: true, loaded: true, file_present: true, status: "available", source: "Local model cache", capabilities: ["Protection experiment and FaceNet surrogate evaluation"], reason: null },
-    { id: "arcface_buffalo_l", name: "InsightFace buffalo_l · ArcFace ResNet50", available: true, loaded: true, file_present: true, status: "available", source: "Local model cache", capabilities: ["Independent ArcFace evaluation"], reason: null },
+    { id: "auraface", name: "AuraFace · 512-dimensional recognition model", available: true, ready: true, loaded: true, file_present: true, status: "available", source: "Local project model", capabilities: ["Independent AuraFace evaluation"], reason: null },
   ],
 };
 

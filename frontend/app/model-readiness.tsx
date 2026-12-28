@@ -6,6 +6,7 @@ export type ModelStatus = {
   id: string;
   name: string;
   available: boolean;
+  ready?: boolean;
   loaded: boolean;
   file_present: boolean;
   status: Exclude<ModelAvailability, "loading">;
@@ -22,14 +23,20 @@ export type ModelReadinessResponse = {
     face_detection: boolean;
     face_alignment: boolean;
     protection_experiment: boolean;
+    independent_auraface_evaluation?: boolean;
     independent_arcface_evaluation: boolean;
+  };
+  summary?: {
+    status: "operational" | "degraded";
+    available_models: number;
+    model_count: number;
   };
 };
 
 const MODEL_NAMES = [
   "MediaPipe Face Landmarker",
   "FaceNet InceptionResnetV1 · VGGFace2",
-  "InsightFace buffalo_l · ArcFace ResNet50",
+  "AuraFace · 512-dimensional recognition model",
 ];
 
 export function canRunProtectionExperiment(
@@ -66,16 +73,16 @@ export function ModelReadiness({
   onRefresh: () => void;
 }) {
   const modelsById = new Map((status?.models ?? []).map((model) => [model.id, model]));
-  const fallbackIds = ["mediapipe_face_landmarker", "facenet_vggface2", "arcface_buffalo_l"];
+  const fallbackIds = ["mediapipe_face_landmarker", "facenet_vggface2", "auraface"];
   const fallbackSources = [
     "Local project model",
     "Configured local Torch model cache",
-    "Configured local InsightFace model cache",
+    "Local project model",
   ];
   const fallbackCapabilities = [
     "Face detection and alignment",
     "Protection experiment and FaceNet surrogate evaluation",
-    "Independent ArcFace and protection evaluation",
+    "Independent AuraFace recognition evaluation and protection evaluation",
   ];
 
   return <section className="model-readiness" aria-labelledby="model-readiness-title" aria-live="polite">
@@ -84,6 +91,9 @@ export function ModelReadiness({
         <span className="eyebrow">LOCAL MODEL CHECK</span>
         <h3 id="model-readiness-title">Model readiness</h3>
         <p>Protection runs only when its required models are available.</p>
+        {status?.summary && <small className="model-readiness-summary">
+          Backend {status.summary.status} · {status.summary.available_models}/{status.summary.model_count} model files available
+        </small>}
       </div>
       <button className="model-refresh" type="button" onClick={onRefresh} disabled={loading}>
         {loading ? "Checking…" : "Refresh status"}
@@ -103,7 +113,7 @@ export function ModelReadiness({
           <div className="model-readiness-name"><strong>{model?.name ?? name}</strong><StatusIndicator status={modelStatus} /></div>
           <small>{model?.source ?? fallbackSources[index]}</small>
           <p>{modelStatus === "available"
-            ? `Loaded and ready · ${model?.capabilities.join(" · ")}`
+            ? `${model?.loaded ? "Loaded and ready" : "Model file available"} · ${model?.capabilities.join(" · ")}`
             : `${reason} ${fallbackCapabilities[index]} ${modelStatus === "missing" ? "is unavailable." : ""}`}</p>
         </ModelCard>;
       })}
