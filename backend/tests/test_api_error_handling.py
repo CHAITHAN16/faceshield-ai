@@ -1,4 +1,5 @@
 from io import BytesIO
+import asyncio
 
 import numpy as np
 from fastapi.testclient import TestClient
@@ -29,11 +30,19 @@ def fake_face():
     )
 
 
+def run_inline(function, *args, **kwargs):
+    async def invoke():
+        return function(*args, **kwargs)
+
+    return asyncio.run(invoke())
+
+
 def test_face_detector_internal_error_is_not_returned_to_client(monkeypatch):
     def fail(_image):
         raise FaceDetectionError("cannot load /private/models/face.task")
 
     monkeypatch.setattr(main, "detect_faces", fail)
+    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
     client = TestClient(main.app)
     response = client.post("/api/face/detect", files={"file": ("image.png", encoded_image(), "image/png")})
 
@@ -44,6 +53,7 @@ def test_face_detector_internal_error_is_not_returned_to_client(monkeypatch):
 
 def test_protection_internal_error_is_logged_but_sanitized(monkeypatch):
     monkeypatch.setattr(main, "detect_faces", lambda _image: [fake_face()])
+    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
 
     def fail(*_args, **_kwargs):
         raise RuntimeError("sensitive inference detail at /private/runtime")
