@@ -26,10 +26,14 @@ MAX_SOURCE_WIDTH = 7680
 MAX_SOURCE_HEIGHT = 4320
 MAX_SOURCE_PIXELS = MAX_SOURCE_WIDTH * MAX_SOURCE_HEIGHT
 SUPPORTED_EXTENSIONS = {".mp4", ".mov", ".webm"}
-AGGREGATION_METHOD = "Median of non-null fake-class frame scores"
+AGGREGATION_METHOD = (
+    "Median of non-null fake-class frame scores; at least two scored frames are required, "
+    "and at least two high-scoring frames are required for a manipulated assessment"
+)
 SCORE_INTERPRETATION = (
     "Uncalibrated Xception softmax output for manipulated/fake class 1. "
-    "The video score is the median of scored sampled frames, not calibrated confidence."
+    "The video score is the median of scored sampled frames, not calibrated confidence. "
+    "A directional video assessment requires at least two scored frames."
 )
 
 
@@ -122,6 +126,17 @@ def _prediction(score: float | None) -> str:
     return "uncertain"
 
 
+def _overall_prediction(scores: list[float], median_score: float | None) -> str:
+    if median_score is None or len(scores) < 2:
+        return "uncertain"
+    if median_score >= image_deepfake.HIGH_SCORE_THRESHOLD:
+        high_scoring_frames = sum(score >= image_deepfake.HIGH_SCORE_THRESHOLD for score in scores)
+        return "potentially_manipulated" if high_scoring_frames >= 2 else "uncertain"
+    if median_score <= image_deepfake.LOW_SCORE_THRESHOLD:
+        return "potentially_real"
+    return "uncertain"
+
+
 def analyze_video(contents: bytes, filename: str) -> dict:
     """Sample at most 30 frames, run the existing face/Xception service, and report."""
     started = perf_counter()
@@ -205,8 +220,8 @@ def analyze_video(contents: bytes, filename: str) -> dict:
         logger.exception("Video decoding or analysis failed")
         raise VideoAnalysisError("Video could not be processed by the installed decoder") from exc
 
-    if any(frame["status"] == "analysed" for frame in frame_results):
-        scores = [frame["fake_class_score"] for frame in frame_results if frame["status"] == "analysed"]
+    scores = [frame["fake_class_score"] for frame in frame_results if frame["status"] == "analysed"]
+    if scores:
         overall_score = float(np.median(np.asarray(scores, dtype=np.float64)))
         overall_score = round(overall_score, 6)
     else:
@@ -229,7 +244,7 @@ def analyze_video(contents: bytes, filename: str) -> dict:
         "skipped_frames": skipped_frames,
         "failed_frames": failed_frames,
         "overall_assessment": {
-            "prediction": _prediction(overall_score),
+            "prediction": _overall_prediction(scores, overall_score),
             "raw_model_score": overall_score,
             "score_interpretation": SCORE_INTERPRETATION,
         },
