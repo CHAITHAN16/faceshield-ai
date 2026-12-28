@@ -36,6 +36,8 @@ Model sources: [DeepfakeBench release](https://github.com/SCLBD/DeepfakeBench/re
 
 Sampling uses the midpoint of temporal bins spaced about two seconds apart, with no more than 30 frame attempts per video. It does not decode every frame. Each decoded frame is passed to the existing image-analysis service. The report includes per-frame timestamp, fake-class score, face count/status, skipped decode frames, failed inference frames, codec and source/processing resolutions. No-face frames have no score and do not enter aggregation. The overall fake-class score is the median of scored frames; a directional assessment requires at least two scored frames, and a manipulated assessment additionally requires at least two frames in the high-score band. This prevents one high frame alone from marking the whole video manipulated. The same provisional 0.35/0.65 presentation bands are used; scores remain uncalibrated outputs, not confidence. If no sampled frame has a detected face, the overall result is uncertain with no score.
 
+Operators can lower, but not raise, the safety ceilings with `FACESHIELD_MAX_VIDEO_BYTES`, `FACESHIELD_MAX_VIDEO_DURATION_SECONDS`, `FACESHIELD_MAX_VIDEO_SAMPLED_FRAMES`, `FACESHIELD_MAX_VIDEO_PROCESSING_WIDTH`, and `FACESHIELD_MAX_VIDEO_PROCESSING_HEIGHT`.
+
 The frontend previews the selected video, shows the overall result and sampled frame timeline, and downloads the complete response as a JSON report. Video analysis reuses the installed Xception checkpoint; it downloads no additional weights or datasets. It can miss manipulations between samples, non-facial edits, and methods unlike FaceForensics++ c23 training data. It is not a general AI-generated video detector.
 
 ### Model files and license scope

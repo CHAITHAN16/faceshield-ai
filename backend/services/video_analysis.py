@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import logging
 import math
+import os
 from pathlib import Path
 import tempfile
 from time import perf_counter
@@ -17,11 +18,29 @@ from backend.services.image_deepfake import ImageDeepfakeError
 
 logger = logging.getLogger(__name__)
 
-MAX_VIDEO_UPLOAD_BYTES = 100 * 1024 * 1024
-MAX_VIDEO_DURATION_SECONDS = 120.0
-MAX_SAMPLED_FRAMES = 30
-MAX_PROCESSING_WIDTH = 1280
-MAX_PROCESSING_HEIGHT = 720
+def _bounded_int_setting(name: str, default: int, ceiling: int) -> int:
+    try:
+        configured = int(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        configured = default
+    return min(ceiling, max(1, configured))
+
+
+def _bounded_float_setting(name: str, default: float, ceiling: float) -> float:
+    try:
+        configured = float(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        configured = default
+    if not math.isfinite(configured) or configured <= 0:
+        configured = default
+    return min(ceiling, configured)
+
+
+MAX_VIDEO_UPLOAD_BYTES = _bounded_int_setting("FACESHIELD_MAX_VIDEO_BYTES", 100 * 1024 * 1024, 100 * 1024 * 1024)
+MAX_VIDEO_DURATION_SECONDS = _bounded_float_setting("FACESHIELD_MAX_VIDEO_DURATION_SECONDS", 120.0, 120.0)
+MAX_SAMPLED_FRAMES = _bounded_int_setting("FACESHIELD_MAX_VIDEO_SAMPLED_FRAMES", 30, 30)
+MAX_PROCESSING_WIDTH = _bounded_int_setting("FACESHIELD_MAX_VIDEO_PROCESSING_WIDTH", 1280, 1280)
+MAX_PROCESSING_HEIGHT = _bounded_int_setting("FACESHIELD_MAX_VIDEO_PROCESSING_HEIGHT", 720, 720)
 MAX_SOURCE_WIDTH = 7680
 MAX_SOURCE_HEIGHT = 4320
 MAX_SOURCE_PIXELS = MAX_SOURCE_WIDTH * MAX_SOURCE_HEIGHT
