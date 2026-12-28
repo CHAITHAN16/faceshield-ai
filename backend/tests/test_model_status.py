@@ -54,6 +54,11 @@ def test_status_api_reports_available_models_and_capabilities(monkeypatch, tmp_p
     payload = request_status()
     assert payload["success"] is True
     assert payload["checked_at"]
+    assert payload["summary"] == {
+        "status": "operational",
+        "available_models": 3,
+        "model_count": 4,
+    }
     assert payload["capabilities"] == {
         "face_detection": True,
         "face_alignment": True,
@@ -69,6 +74,7 @@ def test_status_api_reports_available_models_and_capabilities(monkeypatch, tmp_p
             assert model["loaded"] is False
             continue
         assert model["available"] is True
+        assert model["ready"] is True
         assert model["loaded"] is True
         assert model["file_present"] is True
         assert model["status"] == "available"
