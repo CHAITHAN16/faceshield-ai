@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, userFacingApiError } from "../lib/api";
 
 type ImageAnalysisResponse = {
@@ -26,11 +26,6 @@ export function ImageAnalysis({ file }: { file: File | null }) {
   const [result, setResult] = useState<ImageAnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    setResult(null);
-    setError("");
-  }, [file]);
 
   async function analyze() {
     if (!file || loading) return;
