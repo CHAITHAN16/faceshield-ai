@@ -1,7 +1,8 @@
+import asyncio
 from io import BytesIO
 
 import numpy as np
-from fastapi.testclient import TestClient
+from httpx2 import ASGITransport, AsyncClient
 from PIL import Image
 
 from backend import main
@@ -29,8 +30,12 @@ def fake_face():
     )
 
 
-async def run_inline(function, *args, **kwargs):
-    return function(*args, **kwargs)
+async def post(path, *, file_name="image.png", contents=None):
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+        return await client.post(
+            path,
+            files={"file": (file_name, contents if contents is not None else encoded_image(), "image/png")},
+        )
 
 
 def test_face_detector_internal_error_is_not_returned_to_client(monkeypatch):
@@ -38,9 +43,7 @@ def test_face_detector_internal_error_is_not_returned_to_client(monkeypatch):
         raise FaceDetectionError("cannot load /private/models/face.task")
 
     monkeypatch.setattr(main, "detect_faces", fail)
-    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
-    client = TestClient(main.app)
-    response = client.post("/api/face/detect", files={"file": ("image.png", encoded_image(), "image/png")})
+    response = asyncio.run(post("/api/face/detect"))
 
     assert response.status_code == 503
     assert response.json()["detail"] == "Face detection is temporarily unavailable."
@@ -49,14 +52,12 @@ def test_face_detector_internal_error_is_not_returned_to_client(monkeypatch):
 
 def test_protection_internal_error_is_logged_but_sanitized(monkeypatch):
     monkeypatch.setattr(main, "detect_faces", lambda _image: [fake_face()])
-    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
 
     def fail(*_args, **_kwargs):
         raise RuntimeError("sensitive inference detail at /private/runtime")
 
     monkeypatch.setattr(main, "protect_image", fail)
-    client = TestClient(main.app, raise_server_exceptions=False)
-    response = client.post("/api/face/protect", files={"file": ("image.png", encoded_image(), "image/png")})
+    response = asyncio.run(post("/api/face/protect"))
 
     assert response.status_code == 500
     assert response.json()["detail"] == "Protection inference failed. Please try again."
