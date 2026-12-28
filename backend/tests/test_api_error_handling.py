@@ -38,11 +38,16 @@ async def post(path, *, file_name="image.png", contents=None):
         )
 
 
+async def run_inline(function, *args, **kwargs):
+    return function(*args, **kwargs)
+
+
 def test_face_detector_internal_error_is_not_returned_to_client(monkeypatch):
     def fail(_image):
         raise FaceDetectionError("cannot load /private/models/face.task")
 
     monkeypatch.setattr(main, "detect_faces", fail)
+    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
     response = asyncio.run(post("/api/face/detect"))
 
     assert response.status_code == 503
@@ -52,6 +57,7 @@ def test_face_detector_internal_error_is_not_returned_to_client(monkeypatch):
 
 def test_protection_internal_error_is_logged_but_sanitized(monkeypatch):
     monkeypatch.setattr(main, "detect_faces", lambda _image: [fake_face()])
+    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
 
     def fail(*_args, **_kwargs):
         raise RuntimeError("sensitive inference detail at /private/runtime")
