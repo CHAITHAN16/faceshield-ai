@@ -93,6 +93,13 @@ def test_sampling_is_representative_and_never_exceeds_configured_frame_limit():
     assert video_analysis._sample_timestamps(1.1) == pytest.approx([0.55])
 
 
+def test_video_assessment_requires_multiple_scored_frames_and_multiple_high_frames():
+    assert video_analysis._overall_prediction([0.99], 0.99) == "uncertain"
+    assert video_analysis._overall_prediction([0.99, 0.40], 0.695) == "uncertain"
+    assert video_analysis._overall_prediction([0.99, 0.85], 0.92) == "potentially_manipulated"
+    assert video_analysis._overall_prediction([0.15, 0.25], 0.20) == "potentially_real"
+
+
 def test_video_analysis_resizes_frames_and_uses_median_not_single_peak(monkeypatch):
     capture = FakeCapture()
     install_capture(monkeypatch, capture)
