@@ -58,7 +58,14 @@ def validate_image_bytes(contents: bytes) -> ValidatedImage:
             rgb = np.asarray(source.convert("RGB"), dtype=np.uint8)
     except UploadValidationError:
         raise
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+    except (
+        UnidentifiedImageError,
+        OSError,
+        ValueError,
+        SyntaxError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ) as exc:
         raise UploadValidationError(400, "Uploaded file is not a valid image") from exc
 
     return ValidatedImage(
