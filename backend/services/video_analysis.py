@@ -197,8 +197,10 @@ def analyze_video(contents: bytes, filename: str) -> dict:
                         frame_results.append({**failed, "status": "failed", "fake_class_score": None})
             finally:
                 capture.release()
-    except (VideoValidationError, ImageDeepfakeError):
+    except VideoValidationError:
         raise
+    except ImageDeepfakeError as exc:
+        raise VideoAnalysisError("Image manipulation model is temporarily unavailable") from exc
     except Exception as exc:
         logger.exception("Video decoding or analysis failed")
         raise VideoAnalysisError("Video could not be processed by the installed decoder") from exc

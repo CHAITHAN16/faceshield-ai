@@ -15,6 +15,7 @@ from backend.services.identity_protection import ProtectionError, evaluate_prote
 from backend.services.image_deepfake import ImageDeepfakeError, analyze_image
 from backend.services.recognition_evaluation import RecognitionEvaluationError, evaluate_arcface
 from backend.services.model_readiness import get_model_status
+from backend.services.video_analysis import VideoAnalysisError, VideoValidationError, analyze_video
 from backend.services.uploads import (
     MAX_IMAGE_PIXELS,
     MAX_IMAGE_UPLOAD_BYTES,
@@ -98,6 +99,28 @@ async def analyze_image_endpoint(file: UploadFile = File(...)):
             raise HTTPException(status_code=500, detail="Image manipulation analysis failed. Please try again.") from exc
     except UploadValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    finally:
+        await file.close()
+
+
+@app.post("/api/video/analyze")
+async def analyze_video_endpoint(file: UploadFile = File(...)):
+    """Analyse bounded representative video frames with the existing Xception model."""
+    try:
+        contents = await file.read(100 * 1024 * 1024 + 1)
+        try:
+            return await run_in_threadpool(analyze_video, contents, file.filename or "")
+        except VideoValidationError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        except VideoAnalysisError as exc:
+            logger.exception("Video analysis is unavailable")
+            raise HTTPException(
+                status_code=503,
+                detail="Video analysis is temporarily unavailable. Check model readiness and decoder support.",
+            ) from exc
+        except Exception as exc:
+            logger.exception("Video analysis failed")
+            raise HTTPException(status_code=500, detail="Video analysis failed. Please try again.") from exc
     finally:
         await file.close()
 
