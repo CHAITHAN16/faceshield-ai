@@ -7,7 +7,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test:ui": "node tests/model-readiness.test.mjs"
+    "test:ui": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "geist": "^1.10.0",
