@@ -48,6 +48,11 @@ def load_model():
                     checkpoint = torch.load(CHECKPOINT_PATH, map_location="cpu", weights_only=True)
                     if not isinstance(checkpoint, dict):
                         raise ValueError("checkpoint is not a state dictionary")
+                    keys = tuple(checkpoint)
+                    if keys and all(key.startswith("backbone.") for key in keys):
+                        checkpoint = {key.removeprefix("backbone."): value for key, value in checkpoint.items()}
+                    elif any(key.startswith("backbone.") for key in keys):
+                        raise ValueError("checkpoint mixes wrapped and unwrapped parameter keys")
                     model = DeepfakeBenchXception()
                     model.load_state_dict(checkpoint, strict=True)
                     model.eval()
