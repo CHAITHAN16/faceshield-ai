@@ -78,9 +78,9 @@ export function ModelReadiness({
   const fallbackIds = ["mediapipe_face_landmarker", "facenet_vggface2", "auraface", "xception_ffpp_c23"];
   const fallbackSources = [
     "Local project model",
-    "Configured local user cache",
     "Configured local Torch model cache",
     "Local project model",
+    "Configured local user cache",
   ];
   const fallbackCapabilities = [
     "Face detection and alignment",
