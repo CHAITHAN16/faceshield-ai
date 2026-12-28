@@ -1,18 +1,21 @@
 
 from io import BytesIO
 import base64
+import logging
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from PIL import Image, UnidentifiedImageError
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import JSONResponse
+from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
 from backend.services.face_detection import FaceDetectionError, detect_faces
 from backend.services.identity_protection import ProtectionError, evaluate_protected_image, protect_image
 from backend.services.recognition_evaluation import RecognitionEvaluationError, evaluate_arcface
 from backend.services.model_readiness import get_model_status
+from backend.services.uploads import UploadValidationError, read_image_upload
 
 app = FastAPI(
     title="FaceShield AI",
@@ -20,14 +23,19 @@ app = FastAPI(
     version="0.2.0"
 )
 
-MAX_FILE_SIZE = 10 * 1024 * 1024
-MAX_IMAGE_PIXELS = 25_000_000
+logger = logging.getLogger(__name__)
 
-ALLOWED_FORMATS = {
-    "JPEG": "image/jpeg",
-    "PNG": "image/png",
-    "WEBP": "image/webp"
-}
+ALLOWED_FORMATS = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, exc: Exception):
+    """Log unexpected failures while returning a stable, non-sensitive response."""
+    logger.exception("Unhandled API error for %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "An unexpected server error occurred. Please try again."},
+    )
 
 
 @app.get("/")
@@ -54,58 +62,22 @@ async def models_status(refresh: bool = Query(False)):
 
 @app.post("/api/image/inspect")
 async def inspect_image(file: UploadFile = File(...)):
-
-    contents = await file.read(MAX_FILE_SIZE + 1)
-
-    if not contents:
-        raise HTTPException(
-            status_code=400,
-            detail="No image was uploaded"
-        )
-
-    if len(contents) > MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=413,
-            detail="Image exceeds the 10 MB limit"
-        )
-
     try:
-        with Image.open(BytesIO(contents)) as image:
-            image_format = image.format
-            width, height = image.size
-            if width * height > MAX_IMAGE_PIXELS:
-                raise HTTPException(status_code=413, detail="Image dimensions exceed the processing limit")
-
-            if image_format not in ALLOWED_FORMATS:
-                raise HTTPException(
-                    status_code=415,
-                    detail="Only JPG, PNG and WebP images are supported"
-                )
-
-            image.verify()
+        image = await read_image_upload(file)
 
         return {
             "status": "success",
             "message": "Image inspected successfully",
             "filename": file.filename,
-            "format": image_format,
-            "width": width,
-            "height": height,
-            "size_bytes": len(contents),
+            "format": image.image_format,
+            "width": image.width,
+            "height": image.height,
+            "size_bytes": len(image.contents),
             "protection_applied": False
         }
 
-    except UnidentifiedImageError:
-        raise HTTPException(
-            status_code=400,
-            detail="Uploaded file is not a valid image"
-        )
-
-    except OSError:
-        raise HTTPException(
-            status_code=400,
-            detail="Unable to read the uploaded image"
-        )
+    except UploadValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     finally:
         await file.close()
@@ -113,31 +85,15 @@ async def inspect_image(file: UploadFile = File(...)):
 
 @app.post("/api/face/detect")
 async def detect_image_faces(file: UploadFile = File(...)):
-    contents = await file.read(MAX_FILE_SIZE + 1)
     try:
-        if not contents:
-            raise HTTPException(status_code=400, detail="No image was uploaded")
-        if len(contents) > MAX_FILE_SIZE:
-            raise HTTPException(status_code=413, detail="Image exceeds the 10 MB limit")
-        try:
-            with Image.open(BytesIO(contents)) as source:
-                if source.format not in ALLOWED_FORMATS:
-                    raise HTTPException(status_code=415, detail="Only JPG, PNG and WebP images are supported")
-                source.verify()
-            with Image.open(BytesIO(contents)) as source:
-                image = np.asarray(source.convert("RGB"), dtype=np.uint8)
-        except HTTPException:
-            raise
-        except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
-            raise HTTPException(status_code=400, detail="Uploaded file is not a valid readable image")
-
-        height, width = image.shape[:2]
-        if width * height > MAX_IMAGE_PIXELS:
-            raise HTTPException(status_code=413, detail="Image dimensions exceed the processing limit")
+        validated = await read_image_upload(file)
+        image = validated.rgb
+        height, width = validated.height, validated.width
         try:
             faces = await run_in_threadpool(detect_faces, image)
         except FaceDetectionError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            logger.exception("Face detector is unavailable")
+            raise HTTPException(status_code=503, detail="Face detection is temporarily unavailable.") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -163,6 +119,8 @@ async def detect_image_faces(file: UploadFile = File(...)):
                 "alignment": {"success": True, "width": 160, "height": 160, "format": "image/jpeg", "crop_base64": base64.b64encode(crop_buffer.getvalue()).decode("ascii")},
             })
         return {"success": True, "face_count": len(results), "image": {"width": width, "height": height, "format": "RGB"}, "faces": results, "message": "Faces detected and aligned" if results else "No faces detected"}
+    except UploadValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     finally:
         await file.close()
 
@@ -176,32 +134,17 @@ async def protect_image_endpoint(
 ):
     """Run a bounded FaceNet feature-disruption experiment and return metrics."""
     request_started = perf_counter()
-    contents = await file.read(MAX_FILE_SIZE + 1)
     try:
-        if not contents:
-            raise HTTPException(status_code=400, detail="No image was uploaded")
-        if len(contents) > MAX_FILE_SIZE:
-            raise HTTPException(status_code=413, detail="Image exceeds the 10 MB limit")
-        try:
-            with Image.open(BytesIO(contents)) as source:
-                image_format = source.format
-                if image_format not in ALLOWED_FORMATS:
-                    raise HTTPException(status_code=415, detail="Only JPG, PNG and WebP images are supported")
-                width, height = source.size
-                if width * height > MAX_IMAGE_PIXELS:
-                    raise HTTPException(status_code=413, detail="Image dimensions exceed the processing limit")
-                source.verify()
-            with Image.open(BytesIO(contents)) as source:
-                image = np.asarray(source.convert("RGB"), dtype=np.uint8)
-        except HTTPException:
-            raise
-        except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
-            raise HTTPException(status_code=400, detail="Uploaded file is not a valid readable image")
+        validated = await read_image_upload(file)
+        image = validated.rgb
+        image_format = validated.image_format
+        width, height = validated.width, validated.height
 
         try:
             faces = await run_in_threadpool(detect_faces, image)
         except FaceDetectionError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            logger.exception("Face detector is unavailable")
+            raise HTTPException(status_code=503, detail="Face detection is temporarily unavailable.") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not faces:
@@ -216,7 +159,8 @@ async def protect_image_endpoint(
         except ProtectionError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Protection inference failed: {exc}") from exc
+            logger.exception("Protection inference failed")
+            raise HTTPException(status_code=500, detail="Protection inference failed. Please try again.") from exc
 
         output = result.image
         output_format = image_format
@@ -246,14 +190,17 @@ async def protect_image_endpoint(
             except ProtectionError as exc:
                 raise HTTPException(status_code=503, detail=str(exc)) from exc
             except Exception as exc:
-                raise HTTPException(status_code=500, detail="FaceNet output evaluation failed") from exc
+                logger.exception("FaceNet output evaluation failed")
+                raise HTTPException(status_code=500, detail="FaceNet output evaluation failed.") from exc
         else:
             metrics = dict(metrics)
         try:
             recognition_metrics = await run_in_threadpool(evaluate_arcface, image, serialized_output, faces)
         except RecognitionEvaluationError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            logger.exception("Independent recognition evaluator is unavailable")
+            raise HTTPException(status_code=503, detail="Independent recognition evaluation is temporarily unavailable.") from exc
         except Exception as exc:
+            logger.exception("Independent recognition evaluation failed")
             raise HTTPException(status_code=500, detail="Independent AuraFace evaluation failed") from exc
         metrics["arcface_cosine_similarity"] = recognition_metrics["cosine_similarity"]
         metrics["recognition_evaluation"] = recognition_metrics
@@ -276,5 +223,7 @@ async def protect_image_endpoint(
             "metrics": metrics,
             "message": "A bounded, model-specific feature-disruption experiment was applied. Results do not establish general identity protection.",
         }
+    except UploadValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     finally:
         await file.close()
