@@ -42,6 +42,28 @@ async def run_inline(function, *args, **kwargs):
     return function(*args, **kwargs)
 
 
+def test_image_inspect_keeps_its_existing_response_contract():
+    response = asyncio.run(post("/api/image/inspect"))
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "success"
+    assert response.json()["format"] == "PNG"
+    assert response.json()["width"] == 80
+    assert response.json()["height"] == 60
+    assert response.json()["protection_applied"] is False
+
+
+def test_face_detection_keeps_its_existing_response_contract(monkeypatch):
+    monkeypatch.setattr(main, "detect_faces", lambda _image: [fake_face()])
+    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
+    response = asyncio.run(post("/api/face/detect"))
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert response.json()["face_count"] == 1
+    assert response.json()["faces"][0]["alignment"]["success"] is True
+
+
 def test_face_detector_internal_error_is_not_returned_to_client(monkeypatch):
     def fail(_image):
         raise FaceDetectionError("cannot load /private/models/face.task")
