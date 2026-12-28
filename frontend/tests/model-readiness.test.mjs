@@ -77,6 +77,20 @@ test("renders missing model status and explains unavailable protection", () => {
   assert.equal(canRunProtectionExperiment(missing, false, ""), false);
 });
 
+test("reports missing Xception independently from identity protection readiness", () => {
+  const missing = {
+    ...availableStatus,
+    capabilities: { ...availableStatus.capabilities, image_deepfake_detection: false },
+    models: availableStatus.models.map((model) => model.id === "xception_ffpp_c23"
+      ? { ...model, available: false, loaded: false, file_present: false, status: "missing", reason: "Checkpoint is missing." }
+      : model),
+  };
+  const html = render({ status: missing });
+  assert.match(html, /Configured local user cache/);
+  assert.match(html, /Image manipulation analysis is unavailable/);
+  assert.equal(canRunProtectionExperiment(missing, false, ""), true);
+});
+
 test("renders loading and error indicators and keeps protection disabled", () => {
   const loadingHtml = render({ loading: true });
   assert.match(loadingHtml, />Loading<\/span>/);
