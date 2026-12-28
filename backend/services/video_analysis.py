@@ -233,6 +233,10 @@ def analyze_video(contents: bytes, filename: str) -> dict:
             "raw_model_score": overall_score,
             "score_interpretation": SCORE_INTERPRETATION,
         },
+        "score_thresholds": {
+            "potentially_real_max": image_deepfake.LOW_SCORE_THRESHOLD,
+            "potentially_manipulated_min": image_deepfake.HIGH_SCORE_THRESHOLD,
+        },
         "aggregation_method": AGGREGATION_METHOD,
         "model": {"name": image_deepfake.MODEL_NAME, "version": image_deepfake.MODEL_VERSION},
         "processing_time_seconds": round(perf_counter() - started, 4),
