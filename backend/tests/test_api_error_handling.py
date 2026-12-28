@@ -64,6 +64,45 @@ def test_face_detection_keeps_its_existing_response_contract(monkeypatch):
     assert response.json()["faces"][0]["alignment"]["success"] is True
 
 
+def test_face_protection_keeps_its_existing_response_contract(monkeypatch):
+    from backend.services.identity_protection import ProtectionResult
+
+    metrics = {
+        "facenet_cosine_similarity": 0.7,
+        "psnr_db": 38.0,
+        "ssim": 0.98,
+        "perturbation": {
+            "epsilon_max_pixel_values": 8.0,
+            "measured_linf_pixel_values": 0,
+            "mean_absolute_pixel_values": 0.0,
+        },
+        "processing_time_seconds": 0.2,
+        "interpretation": "Research metrics only.",
+    }
+    monkeypatch.setattr(main, "detect_faces", lambda _image: [fake_face()])
+    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
+    monkeypatch.setattr(
+        main,
+        "protect_image",
+        lambda image, faces, **_kwargs: ProtectionResult(image.copy(), metrics, len(faces)),
+    )
+    monkeypatch.setattr(
+        main,
+        "evaluate_arcface",
+        lambda *_args, **_kwargs: {"cosine_similarity": 0.8},
+    )
+
+    response = asyncio.run(post("/api/face/protect"))
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["protection_applied"] is True
+    assert payload["face_count"] == 1
+    assert payload["protected_image"]["base64"]
+    assert payload["metrics"]["facenet_cosine_similarity"] == 0.7
+    assert payload["metrics"]["arcface_cosine_similarity"] == 0.8
+
+
 def test_face_detector_internal_error_is_not_returned_to_client(monkeypatch):
     def fail(_image):
         raise FaceDetectionError("cannot load /private/models/face.task")
