@@ -15,7 +15,12 @@ from backend.services.identity_protection import ProtectionError, evaluate_prote
 from backend.services.image_deepfake import ImageDeepfakeError, analyze_image
 from backend.services.recognition_evaluation import RecognitionEvaluationError, evaluate_arcface
 from backend.services.model_readiness import get_model_status
-from backend.services.video_analysis import VideoAnalysisError, VideoValidationError, analyze_video
+from backend.services.video_analysis import (
+    MAX_VIDEO_UPLOAD_BYTES,
+    VideoAnalysisError,
+    VideoValidationError,
+    analyze_video,
+)
 from backend.services.uploads import (
     MAX_IMAGE_PIXELS,
     MAX_IMAGE_UPLOAD_BYTES,
@@ -107,7 +112,7 @@ async def analyze_image_endpoint(file: UploadFile = File(...)):
 async def analyze_video_endpoint(file: UploadFile = File(...)):
     """Analyse bounded representative video frames with the existing Xception model."""
     try:
-        contents = await file.read(100 * 1024 * 1024 + 1)
+        contents = await file.read(MAX_VIDEO_UPLOAD_BYTES + 1)
         try:
             return await run_in_threadpool(analyze_video, contents, file.filename or "")
         except VideoValidationError as exc:
