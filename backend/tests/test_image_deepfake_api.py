@@ -66,3 +66,15 @@ def test_image_analyze_does_not_expose_internal_exception(monkeypatch):
     assert response.json()["detail"] == "Image manipulation analysis is temporarily unavailable. Check model readiness and try again."
     assert "private" not in response.text
     assert "secret trace" not in response.text
+
+
+def test_image_analyze_sanitizes_unexpected_inference_error(monkeypatch):
+    def fail(_image):
+        raise ValueError("private model tensor detail")
+
+    monkeypatch.setattr(main, "analyze_image", fail)
+    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
+    response = asyncio.run(post_analyze())
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Image manipulation analysis failed. Please try again."
+    assert "private model tensor detail" not in response.text

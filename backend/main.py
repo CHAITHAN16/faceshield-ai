@@ -93,8 +93,6 @@ async def analyze_image_endpoint(file: UploadFile = File(...)):
                 status_code=503,
                 detail="Image manipulation analysis is temporarily unavailable. Check model readiness and try again.",
             ) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
             logger.exception("Image manipulation analysis failed")
             raise HTTPException(status_code=500, detail="Image manipulation analysis failed. Please try again.") from exc
