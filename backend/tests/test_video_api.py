@@ -93,3 +93,14 @@ def test_video_api_hides_internal_model_and_decoder_errors(monkeypatch):
     assert response.status_code == 503
     assert response.json()["detail"] == "Video analysis is temporarily unavailable. Check model readiness and decoder support."
     assert "private decoder" not in response.text
+
+
+def test_video_api_sanitizes_unexpected_errors(monkeypatch):
+    def fail(_contents, _filename):
+        raise RuntimeError("private traceback and filesystem path")
+
+    monkeypatch.setattr(main, "analyze_video", fail)
+    response = asyncio.run(post_video())
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Video analysis failed. Please try again."
+    assert "private traceback" not in response.text
