@@ -25,6 +25,7 @@ export type ModelReadinessResponse = {
     protection_experiment: boolean;
     independent_auraface_evaluation?: boolean;
     independent_arcface_evaluation: boolean;
+    image_deepfake_detection?: boolean;
   };
   summary?: {
     status: "operational" | "degraded";
@@ -37,6 +38,7 @@ const MODEL_NAMES = [
   "MediaPipe Face Landmarker",
   "FaceNet InceptionResnetV1 · VGGFace2",
   "AuraFace · 512-dimensional recognition model",
+  "DeepfakeBench Xception (FaceForensics++ c23)",
 ];
 
 export function canRunProtectionExperiment(
@@ -73,9 +75,10 @@ export function ModelReadiness({
   onRefresh: () => void;
 }) {
   const modelsById = new Map((status?.models ?? []).map((model) => [model.id, model]));
-  const fallbackIds = ["mediapipe_face_landmarker", "facenet_vggface2", "auraface"];
+  const fallbackIds = ["mediapipe_face_landmarker", "facenet_vggface2", "auraface", "xception_ffpp_c23"];
   const fallbackSources = [
     "Local project model",
+    "Configured local user cache",
     "Configured local Torch model cache",
     "Local project model",
   ];
@@ -83,6 +86,7 @@ export function ModelReadiness({
     "Face detection and alignment",
     "Protection experiment and FaceNet surrogate evaluation",
     "Independent AuraFace recognition evaluation and protection evaluation",
+    "Image facial manipulation analysis",
   ];
 
   return <section className="model-readiness" aria-labelledby="model-readiness-title" aria-live="polite">
@@ -90,7 +94,7 @@ export function ModelReadiness({
       <div>
         <span className="eyebrow">LOCAL MODEL CHECK</span>
         <h3 id="model-readiness-title">Model readiness</h3>
-        <p>Protection runs only when its required models are available.</p>
+        <p>Each capability is available when its required local models are ready.</p>
         {status?.summary && <small className="model-readiness-summary">
           Backend {status.summary.status} · {status.summary.available_models}/{status.summary.model_count} model files available
         </small>}
@@ -120,6 +124,8 @@ export function ModelReadiness({
     </ul>
     {!loading && status && !status.capabilities.protection_experiment && !error &&
       <p className="model-readiness-warning" role="status">The protection experiment is unavailable until MediaPipe, FaceNet, and ArcFace all load successfully.</p>}
+    {!loading && status && !status.capabilities.image_deepfake_detection && !error &&
+      <p className="model-readiness-warning" role="status">Image manipulation analysis is unavailable until the Xception checkpoint loads successfully.</p>}
     {error && <p className="model-readiness-warning" role="alert">Could not check model readiness: {error}</p>}
   </section>;
 }
