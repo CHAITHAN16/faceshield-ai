@@ -1,6 +1,7 @@
 import asyncio
 
 from httpx2 import ASGITransport, AsyncClient
+import pytest
 
 from backend import main
 from backend.services import video_analysis
@@ -16,6 +17,11 @@ async def post_video(contents=b"test video", filename="sample.mp4"):
 
 async def run_inline(function, *args, **kwargs):
     return function(*args, **kwargs)
+
+
+@pytest.fixture(autouse=True)
+def use_inline_threadpool(monkeypatch):
+    monkeypatch.setattr(main, "run_in_threadpool", run_inline)
 
 
 def test_video_api_returns_full_analysis_report(monkeypatch):
