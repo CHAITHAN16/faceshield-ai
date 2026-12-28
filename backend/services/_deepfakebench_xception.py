@@ -78,6 +78,11 @@ class DeepfakeBenchXception(nn.Module):
         self.conv4 = SeparableConv2d(1536, 2048, 3, padding=1)
         self.bn4 = nn.BatchNorm2d(2048)
         self.last_linear = nn.Linear(2048, 2)
+        self.adjust_channel = nn.Sequential(
+            nn.Conv2d(2048, 512, 1, 1),
+            nn.BatchNorm2d(512),
+            nn.ReLU(inplace=True),
+        )
 
     def forward(self, value):
         value = self.relu(self.bn1(self.conv1(value)))

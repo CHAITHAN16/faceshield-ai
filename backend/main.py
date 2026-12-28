@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from backend.services.face_detection import FaceDetectionError, detect_faces
 from backend.services.identity_protection import ProtectionError, evaluate_protected_image, protect_image
+from backend.services.image_deepfake import ImageDeepfakeError, analyze_image
 from backend.services.recognition_evaluation import RecognitionEvaluationError, evaluate_arcface
 from backend.services.model_readiness import get_model_status
 from backend.services.uploads import (
@@ -75,6 +76,30 @@ async def inspect_image(file: UploadFile = File(...)):
     except UploadValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
+    finally:
+        await file.close()
+
+
+@app.post("/api/image/analyze")
+async def analyze_image_endpoint(file: UploadFile = File(...)):
+    """Analyse detected face crops for facial manipulation patterns."""
+    try:
+        validated = await read_image_upload(file)
+        try:
+            return await run_in_threadpool(analyze_image, validated.rgb)
+        except ImageDeepfakeError as exc:
+            logger.exception("Image manipulation analysis is unavailable")
+            raise HTTPException(
+                status_code=503,
+                detail="Image manipulation analysis is temporarily unavailable. Check model readiness and try again.",
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.exception("Image manipulation analysis failed")
+            raise HTTPException(status_code=500, detail="Image manipulation analysis failed. Please try again.") from exc
+    except UploadValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     finally:
         await file.close()
 

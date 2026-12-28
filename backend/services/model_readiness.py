@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from threading import RLock
 
-from backend.services import face_detection, identity_protection, recognition_evaluation
+from backend.services import face_detection, identity_protection, image_deepfake, recognition_evaluation
 from backend.services.face_swap.runtime import get_runtime_manager
 
 _CACHE_LOCK = RLock()
@@ -43,6 +43,14 @@ def _model_definitions():
             "source": "Local project model: backend/models/recognition/auraface.onnx",
             "capabilities": ["Independent AuraFace recognition evaluation", "Protection experiment evaluation"],
             "loader": recognition_evaluation.load_arcface_session,
+        },
+        {
+            "id": "xception_ffpp_c23",
+            "name": image_deepfake.MODEL_NAME,
+            "path": image_deepfake.CHECKPOINT_PATH,
+            "source": "DeepfakeBench v1.0.1 Xception release checkpoint · local user cache",
+            "capabilities": ["Image facial manipulation analysis"],
+            "loader": image_deepfake.model_ready,
         },
     ]
 
@@ -98,6 +106,7 @@ def _capabilities(models: list[dict]) -> dict:
         "independent_auraface_evaluation": by_id.get("auraface", False),
         # Keep the legacy capability key while existing API clients migrate.
         "independent_arcface_evaluation": by_id.get("auraface", False),
+        "image_deepfake_detection": by_id.get("xception_ffpp_c23", False),
         "identity_studio_model_file_available": by_id.get("inswapper", False),
     }
 
