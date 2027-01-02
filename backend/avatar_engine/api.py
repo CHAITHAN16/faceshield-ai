@@ -37,7 +37,7 @@ def avatar_state():
 @router.post("/start")
 async def start_avatar(request: AvatarStartRequest):
     try:
-        settings = CameraSettings(request.device, request.width, request.height, request.fps)
+        settings = CameraSettings(request.device, request.width, request.height, request.fps).validate()
         return await run_in_threadpool(runtime.start, settings)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
