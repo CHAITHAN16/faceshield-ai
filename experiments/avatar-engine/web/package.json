@@ -1,0 +1,12 @@
+{
+  "name": "mimic-browser-preview",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@pixiv/three-vrm": "3.7.0",
+    "three": "0.186.0"
+  }
+}

@@ -1,0 +1,16 @@
+[project]
+name = "mimic"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "mediapipe==0.10.21",
+    "opencv-contrib-python==4.11.0.86",
+    "numpy<2",
+]
+
+[project.scripts]
+mimic = "mimic.main:run"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

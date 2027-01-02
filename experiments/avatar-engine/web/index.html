@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#10151f" />
+    <title>Mimic AI Avatar Preview</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/node_modules/three/build/three.module.js",
+          "three/addons/": "/node_modules/three/examples/jsm/",
+          "@pixiv/three-vrm": "/node_modules/@pixiv/three-vrm/lib/three-vrm.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">LOCAL PREVIEW · CONSENT-BASED AVATAR</p>
+          <h1>Mimic <span>AI Avatar</span></h1>
+        </div>
+        <div id="connection-status" class="status-pill disconnected" role="status">Connecting…</div>
+      </header>
+
+      <section class="workspace">
+        <div class="preview-panel">
+          <div id="stage" class="stage">
+            <canvas id="avatar-canvas" aria-label="3D avatar preview"></canvas>
+            <div id="ai-avatar-disclosure" aria-label="AI avatar disclosure">AI AVATAR</div>
+            <div id="empty-avatar" class="empty-avatar">
+              <div class="placeholder-icon" aria-hidden="true">◇</div>
+              <strong>Choose a local VRM avatar</strong>
+              <span>The file stays in this browser and is not uploaded.</span>
+            </div>
+          </div>
+          <div id="preview-error" class="error-banner" role="alert" hidden></div>
+        </div>
+
+        <aside class="control-panel">
+          <section class="card avatar-card">
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">AVATAR</p>
+                <h2>Local model</h2>
+              </div>
+              <span id="avatar-status" class="mini-status">No avatar loaded</span>
+            </div>
+            <label class="file-button" for="avatar-file">Import licensed VRM</label>
+            <input id="avatar-file" type="file" accept=".vrm,model/gltf-binary" />
+            <p id="avatar-name" class="muted">No avatar file selected</p>
+            <div class="expression-wrap">
+              <span class="eyebrow">AVAILABLE EXPRESSIONS</span>
+              <p id="expression-list" class="muted">Loaded avatar expressions appear here.</p>
+            </div>
+          </section>
+
+          <section class="card metrics-card">
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">LIVE TRACKING</p>
+                <h2 id="tracking-status">Waiting for camera</h2>
+              </div>
+              <span id="face-status" class="face-dot" aria-label="Face not detected"></span>
+            </div>
+            <dl class="metrics-grid">
+              <div><dt>Render FPS · now / p50 / p95</dt><dd id="metric-fps">—</dd></div>
+              <div><dt>Inference ms · now / p50 / p95</dt><dd id="metric-inference">—</dd></div>
+              <div><dt>Render call ms · now / p50 / p95</dt><dd id="metric-render">—</dd></div>
+              <div><dt>Capture → render ms · now / p50 / p95</dt><dd id="metric-latency">—</dd></div>
+              <div><dt>State age ms · now / p50 / p95</dt><dd id="metric-age">—</dd></div>
+              <div><dt>Camera FPS · now / p50 / p95</dt><dd id="metric-capture">—</dd></div>
+              <div><dt>Dropped states</dt><dd id="metric-dropped">0</dd></div>
+            </dl>
+            <p id="confidence-note" class="muted">MediaPipe confidence is not exposed by this Face Landmarker result.</p>
+            <details class="tracking-debug">
+              <summary>Tracking debug</summary>
+              <dl class="debug-grid">
+                <div><dt>Raw blink left / right</dt><dd><span id="debug-raw-blink-left">0.000</span> / <span id="debug-raw-blink-right">0.000</span></dd></div>
+                <div><dt>Applied blink left / right</dt><dd><span id="debug-applied-blink-left">0.000</span> / <span id="debug-applied-blink-right">0.000</span></dd></div>
+                <div><dt>Head pitch · yaw · roll</dt><dd id="debug-head-angles">P 0.0° · Y 0.0° · R 0.0°</dd></div>
+                <div><dt>Applied VRM rotation</dt><dd id="debug-applied-head">P 0.0° · Y 0.0° · R 0.0°</dd></div>
+                <div><dt>Raw gaze horizontal · vertical</dt><dd id="debug-raw-eye-gaze">H 0.000 · V 0.000</dd></div>
+                <div><dt>Applied gaze horizontal · vertical</dt><dd id="debug-applied-eye-gaze">H 0.000 · V 0.000</dd></div>
+                <div><dt>Left eye H/V raw → applied</dt><dd id="debug-left-eye-gaze">H 0.000 → 0.000 · V 0.000 → 0.000</dd></div>
+                <div><dt>Right eye H/V raw → applied</dt><dd id="debug-right-eye-gaze">H 0.000 → 0.000 · V 0.000 → 0.000</dd></div>
+                <div><dt>Gaze control method</dt><dd id="debug-gaze-method">Unavailable</dd></div>
+                <div><dt>Current facial expression</dt><dd id="debug-expression">neutral</dd></div>
+                <div><dt>Smile score</dt><dd id="debug-smile-score">0.000</dd></div>
+                <div><dt>Jaw-open score</dt><dd id="debug-jaw-open-score">0.000</dd></div>
+                <div><dt>Mouth-open score</dt><dd id="debug-mouth-open-score">0.000</dd></div>
+                <div><dt>Applied VRM expressions</dt><dd id="debug-applied-expressions">neutral</dd></div>
+                <div><dt>Lip-sync status</dt><dd id="debug-lipsync-status">Mouth closed · webcam</dd></div>
+                <div><dt>Tracking confidence</dt><dd id="debug-tracking-confidence">Unavailable from MediaPipe Tasks</dd></div>
+              </dl>
+            </details>
+          </section>
+
+          <section class="card virtual-camera-card">
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">V4L2 OUTPUT</p>
+                <h2>Virtual camera</h2>
+              </div>
+              <span id="virtual-camera-status" class="mini-status">Disconnected</span>
+            </div>
+            <dl class="metrics-grid virtual-camera-metrics">
+              <div><dt>Output FPS</dt><dd id="virtual-camera-fps">0.0</dd></div>
+              <div><dt>Output resolution</dt><dd id="virtual-camera-resolution">1280 × 720</dd></div>
+              <div><dt>Dropped output frames</dt><dd id="virtual-camera-dropped">0</dd></div>
+            </dl>
+            <p id="virtual-camera-diagnostics" class="muted" aria-live="polite">Waiting for frame measurements.</p>
+            <p id="virtual-camera-error" class="muted virtual-camera-error" role="status" hidden></p>
+            <div class="virtual-camera-actions">
+              <button id="virtual-camera-start" class="camera-button" type="button">Start Virtual Camera</button>
+              <button id="virtual-camera-stop" class="stop-button" type="button" disabled>Stop Virtual Camera</button>
+            </div>
+          </section>
+
+          <p class="privacy-note">The laptop webcam stays the private tracking input. Only face state and the rendered avatar output are sent over localhost.</p>
+          <button id="stop-button" class="stop-button" type="button">Stop tracking</button>
+        </aside>
+      </section>
+    </main>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>
