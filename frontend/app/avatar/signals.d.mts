@@ -22,3 +22,9 @@ export function mapAvatarExpressions(
   gaze?: AvatarGaze,
 ): Record<string, number>;
 export function isTrackingFresh(tracking: { face_detected?: boolean; generated_unix_ms?: number }, nowMs?: number, maxAgeMs?: number): boolean;
+export function faceDetectionState(
+  tracking: { face_detected?: boolean; generated_unix_ms?: number; capture_unix_ms?: number } | null,
+  runtime: { active?: boolean; state?: string },
+  nowMs?: number,
+  maxAgeMs?: number,
+): "detected" | "no-face" | "waiting" | "stale" | "stopped" | "reconnecting" | "unavailable";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gazeLookAtAngles, isTrackingFresh, mapAvatarExpressions, smoothToward, updateBlinkState } from "../app/avatar/signals.mjs";
+import { faceDetectionState, gazeLookAtAngles, isTrackingFresh, mapAvatarExpressions, smoothToward, updateBlinkState } from "../app/avatar/signals.mjs";
 
 test("left and right blink signals keep their own hysteresis", () => {
   const first = updateBlinkState({ eyeBlinkLeft: 0.8, eyeBlinkRight: 0.2 });
@@ -43,4 +43,20 @@ test("tracking freshness rejects loss and stale observations", () => {
   assert.equal(isTrackingFresh({ face_detected: true, generated_unix_ms: 1 }, 1000), false);
   assert.equal(isTrackingFresh({ face_detected: false, generated_unix_ms: 1000 }, 1000), false);
   assert.equal(smoothToward(0, 1, 0.1) > 0, true);
+});
+
+test("face indicator follows fresh detected and no-face observations", () => {
+  const runtime = { active: true, state: "running" };
+  assert.equal(faceDetectionState({ face_detected: true, generated_unix_ms: 990, capture_unix_ms: 980 }, runtime, 1000), "detected");
+  assert.equal(faceDetectionState({ face_detected: false, generated_unix_ms: 990, capture_unix_ms: 980 }, runtime, 1000), "no-face");
+});
+
+test("face indicator handles stopped, restarted, waiting, and stale states", () => {
+  const previousFace = { face_detected: true, generated_unix_ms: 990, capture_unix_ms: 980 };
+  assert.equal(faceDetectionState(previousFace, { active: false, state: "stopped" }, 1000), "stopped");
+  assert.equal(faceDetectionState(previousFace, { active: true, state: "starting" }, 1000), "waiting");
+  assert.equal(faceDetectionState({ face_detected: false, generated_unix_ms: 1000, capture_unix_ms: 0 }, { active: true, state: "running" }, 1000), "waiting");
+  assert.equal(faceDetectionState({ face_detected: true, generated_unix_ms: 100, capture_unix_ms: 90 }, { active: true, state: "running" }, 1000), "stale");
+  assert.equal(faceDetectionState(previousFace, { active: true, state: "reconnecting" }, 1000), "reconnecting");
+  assert.equal(faceDetectionState(null, { active: false, state: "error" }, 1000), "unavailable");
 });

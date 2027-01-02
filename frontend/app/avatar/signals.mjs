@@ -108,7 +108,21 @@ export function mapAvatarExpressions(tracking, availableNames, blinkValues, gaze
   return targets;
 }
 
-export function isTrackingFresh(tracking, nowMs = Date.now(), maxAgeMs = 750) {
+export function isObservationFresh(tracking, nowMs = Date.now(), maxAgeMs = 750) {
   const generated = Number(tracking?.generated_unix_ms);
-  return Boolean(tracking?.face_detected && Number.isFinite(generated) && nowMs - generated <= maxAgeMs && generated - nowMs <= 5000);
+  return Number.isFinite(generated) && nowMs - generated <= maxAgeMs && generated - nowMs <= 5000;
+}
+
+export function isTrackingFresh(tracking, nowMs = Date.now(), maxAgeMs = 750) {
+  return Boolean(tracking?.face_detected && isObservationFresh(tracking, nowMs, maxAgeMs));
+}
+
+export function faceDetectionState(tracking, runtime, nowMs = Date.now(), maxAgeMs = 750) {
+  if (runtime?.state === "error" || runtime?.state === "unavailable") return "unavailable";
+  if (runtime?.state === "reconnecting") return "reconnecting";
+  if (runtime?.state === "stopped" || runtime?.state === "stopping" || !runtime?.active) return "stopped";
+  if (runtime?.state === "starting") return "waiting";
+  if (!tracking || !Number.isFinite(Number(tracking.capture_unix_ms)) || Number(tracking.capture_unix_ms) <= 0) return "waiting";
+  if (!isObservationFresh(tracking, nowMs, maxAgeMs)) return "stale";
+  return tracking.face_detected ? "detected" : "no-face";
 }

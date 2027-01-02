@@ -5,6 +5,7 @@ import Link from "next/link";
 import styles from "./avatar.module.css";
 import { AvatarModelInfo, AvatarSceneRenderer, RenderMetrics } from "./rendering";
 import type { AvatarTracking } from "./rendering";
+import { faceDetectionState } from "./signals.mjs";
 
 type RuntimeStatus = {
   state: string;
@@ -322,6 +323,16 @@ export default function AvatarStudio() {
   }, []);
 
   const metric = (value: number | null, digits = 1) => value == null ? "—" : value.toFixed(digits);
+  const detectionState = faceDetectionState(trackingView, runtime);
+  const detectionLabel = {
+    detected: "Face detected",
+    "no-face": "No face detected",
+    waiting: "Waiting for tracking",
+    stale: "Tracking data stale",
+    stopped: "Tracking stopped",
+    reconnecting: "Camera reconnecting",
+    unavailable: "Tracking unavailable",
+  }[detectionState];
   return (
     <main className={styles.page}>
       <header className={styles.header}>
@@ -356,7 +367,7 @@ export default function AvatarStudio() {
             <h2>Tracking</h2>
             <label className={styles.field}>Camera device<input value={cameraDevice} onChange={(event) => setCameraDevice(event.target.value)} /></label>
             <div className={styles.statusRow}><span className={trackerConnected ? styles.dotOn : styles.dotOff} />API {trackerConnected ? "connected" : "disconnected"}<span className={styles.pill}>{runtime.state}</span></div>
-            <div className={styles.statusRow}><span className={runtime.state === "running" && runtime.sequence > 0 ? styles.dotOn : styles.dotOff} />{runtime.sequence ? "Face detected" : "Waiting for a face"}<span className={styles.pill}>{runtime.device}</span></div>
+            <div className={styles.statusRow} aria-live="polite"><span className={detectionState === "detected" ? styles.dotOn : styles.dotOff} />{detectionLabel}<span className={styles.pill}>{runtime.device}</span></div>
             <div className={styles.actions}>
               <button type="button" onClick={startTracking} disabled={runtime.active}>Start tracking</button>
               <button type="button" className={styles.secondary} onClick={stopTracking} disabled={!runtime.active}>Stop tracking</button>
