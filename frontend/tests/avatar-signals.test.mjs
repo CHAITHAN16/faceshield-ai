@@ -36,6 +36,25 @@ test("gaze maps through VRM look-at range maps and falls back to standard ranges
     rangeMapVerticalDown: { inputMaxValue: 10 },
   }), { yaw: 10, pitch: 2.5 });
   assert.deepEqual(gazeLookAtAngles({ horizontal: -1, vertical: 1 }), { yaw: -30, pitch: -30 });
+  assert.deepEqual(gazeLookAtAngles({ horizontal: 1, vertical: 1 }), { yaw: 30, pitch: -30 });
+  assert.deepEqual(gazeLookAtAngles({ horizontal: 0, vertical: 0 }), { yaw: 0, pitch: -0 });
+});
+
+test("VRM expression gaze fallback keeps subject left/right and up/down signs", () => {
+  const result = mapAvatarExpressions(
+    { facial: { expression: "neutral" } },
+    ["lookLeft", "lookRight", "lookUp", "lookDown", "eyeLookOutLeft", "eyeLookInRight", "eyeLookUpLeft", "eyeLookDownRight"],
+    { left: 0, right: 0 },
+    { horizontal: 0.8, vertical: -0.6, left: { horizontal: 0.9, vertical: 0.7 }, right: { horizontal: 0.7, vertical: -0.5 } },
+  );
+  assert.equal(result.lookLeft, 0.8);
+  assert.equal(result.lookRight, 0);
+  assert.equal(result.lookUp, 0);
+  assert.equal(result.lookDown, 0.6);
+  assert.equal(result.eyeLookOutLeft, 0.9);
+  assert.equal(result.eyeLookInRight, 0.7);
+  assert.equal(result.eyeLookUpLeft, 0.7);
+  assert.equal(result.eyeLookDownRight, 0.5);
 });
 
 test("tracking freshness rejects loss and stale observations", () => {
