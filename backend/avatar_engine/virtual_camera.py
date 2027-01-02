@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import os
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -23,7 +24,7 @@ class VirtualCameraError(RuntimeError):
 
 class VirtualCameraOutput:
     def __init__(self, device: str = "/dev/video10", width: int = 1280, height: int = 720, fps: int = 30):
-        if not Path(device).name.startswith("video") or not Path(device).name[5:].isdigit():
+        if not re.fullmatch(r"/dev/video\d+", device):
             raise ValueError("Virtual camera device must be /dev/videoN.")
         if width <= 0 or height <= 0 or fps <= 0 or fps > 60:
             raise ValueError("Virtual-camera dimensions and FPS are invalid.")
@@ -47,6 +48,10 @@ class VirtualCameraOutput:
         self._write_times: deque[float] = deque(maxlen=120)
         self._decode_ms: deque[float] = deque(maxlen=120)
         self._write_ms: deque[float] = deque(maxlen=120)
+        self._canvas_capture_ms: deque[float] = deque(maxlen=120)
+        self._jpeg_encode_ms: deque[float] = deque(maxlen=120)
+        self._previous_upload_rtt_ms: deque[float] = deque(maxlen=120)
+        self._canvas_capture_fps = 0.0
 
     def pipeline(self) -> list[str]:
         return [
@@ -96,6 +101,10 @@ class VirtualCameraOutput:
                 "upload_fps": self._rate(self._upload_times, now),
                 "decode_ms": self._percentiles(self._decode_ms),
                 "write_ms": self._percentiles(self._write_ms),
+                "canvas_capture_ms": self._percentiles(self._canvas_capture_ms),
+                "jpeg_encode_ms": self._percentiles(self._jpeg_encode_ms),
+                "upload_rtt_ms": self._percentiles(self._previous_upload_rtt_ms),
+                "canvas_capture_fps": self._canvas_capture_fps,
                 "queue_depth": self._queue.qsize(),
                 "pipeline_restarts": self._restarts,
                 "upload_count": self._uploads,
@@ -150,11 +159,25 @@ class VirtualCameraOutput:
                 self._process = None
         return self.status()
 
-    def submit_jpeg(self, payload: bytes, timestamp_unix_ms: float, upstream_drops: int = 0) -> dict:
+    def submit_jpeg(
+        self,
+        payload: bytes,
+        timestamp_unix_ms: float,
+        upstream_drops: int = 0,
+        *,
+        canvas_capture_ms: float = 0.0,
+        jpeg_encode_ms: float = 0.0,
+        previous_upload_rtt_ms: float = 0.0,
+        canvas_capture_fps: float = 0.0,
+    ) -> dict:
         if not math.isfinite(float(timestamp_unix_ms)) or timestamp_unix_ms <= 0:
             raise ValueError("Frame timestamp must be a positive Unix timestamp in milliseconds.")
         if upstream_drops < 0 or upstream_drops > 1_000_000:
             raise ValueError("Dropped-frame count is outside the accepted range.")
+        if any(not math.isfinite(float(value)) or float(value) < 0 for value in (
+            canvas_capture_ms, jpeg_encode_ms, previous_upload_rtt_ms, canvas_capture_fps,
+        )):
+            raise ValueError("Browser frame metrics must be finite, non-negative values.")
         if not self.status()["active"]:
             raise VirtualCameraError("Virtual camera is stopped.")
         started = time.perf_counter_ns()
@@ -175,6 +198,10 @@ class VirtualCameraOutput:
             self._uploads += 1
             self._upload_times.append(now)
             self._decode_ms.append(decode_ms)
+            self._canvas_capture_ms.append(float(canvas_capture_ms))
+            self._jpeg_encode_ms.append(float(jpeg_encode_ms))
+            self._previous_upload_rtt_ms.append(float(previous_upload_rtt_ms))
+            self._canvas_capture_fps = float(canvas_capture_fps)
             self._dropped += upstream_drops
         return {"accepted": True, "queue_depth": self._queue.qsize(), "decode_ms": decode_ms}
 

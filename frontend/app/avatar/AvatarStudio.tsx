@@ -23,6 +23,10 @@ type VirtualStatus = {
   height: number;
   fps: number;
   upload_fps: number;
+  canvas_capture_fps: number;
+  canvas_capture_ms: { p50: number; p95: number };
+  jpeg_encode_ms: { p50: number; p95: number };
+  upload_rtt_ms: { p50: number; p95: number };
   decode_ms: { p50: number; p95: number };
   write_ms: { p50: number; p95: number };
   queue_depth: number;
@@ -37,6 +41,7 @@ const EMPTY_RUNTIME: RuntimeStatus = {
 };
 const EMPTY_VIRTUAL: VirtualStatus = {
   state: "stopped", active: false, device: "/dev/video10", width: 1280, height: 720, fps: 0, upload_fps: 0,
+  canvas_capture_fps: 0, canvas_capture_ms: { p50: 0, p95: 0 }, jpeg_encode_ms: { p50: 0, p95: 0 }, upload_rtt_ms: { p50: 0, p95: 0 },
   decode_ms: { p50: 0, p95: 0 }, write_ms: { p50: 0, p95: 0 }, queue_depth: 0, pipeline_restarts: 0,
   dropped_frames: 0, last_latency_ms: null, error: null,
 };
@@ -210,6 +215,7 @@ export default function AvatarStudio() {
                   "X-Dropped-Frames": String(drops),
                   "X-Canvas-Capture-Ms": captureMs.toFixed(3),
                   "X-Jpeg-Encode-Ms": encodeMs.toFixed(3),
+                  "X-Previous-Upload-Rtt-Ms": latestUploadRttRef.current.toFixed(3),
                   "X-Canvas-Capture-Fps": captureFps.toFixed(3),
                 },
                 body: blob,
@@ -365,7 +371,11 @@ export default function AvatarStudio() {
               <div><dt>State age</dt><dd>{metric(metrics.state_age_ms, 0)} ms</dd></div>
               <div><dt>Capture → render</dt><dd>{metric(metrics.capture_to_render_ms, 0)} ms</dd></div>
               <div><dt>Virtual output</dt><dd>{metric(virtual.fps)} FPS</dd></div>
+              <div><dt>Canvas / upload</dt><dd>{metric(virtual.canvas_capture_fps)} / {metric(virtual.upload_fps)} FPS</dd></div>
               <div><dt>Output dropped</dt><dd>{virtual.dropped_frames + pendingDropsRef.current}</dd></div>
+              <div><dt>Canvas capture p50/p95</dt><dd>{metric(virtual.canvas_capture_ms?.p50)}/{metric(virtual.canvas_capture_ms?.p95)} ms</dd></div>
+              <div><dt>JPEG encode p50/p95</dt><dd>{metric(virtual.jpeg_encode_ms?.p50)}/{metric(virtual.jpeg_encode_ms?.p95)} ms</dd></div>
+              <div><dt>Upload RTT p50/p95</dt><dd>{metric(virtual.upload_rtt_ms?.p50)}/{metric(virtual.upload_rtt_ms?.p95)} ms</dd></div>
               <div><dt>Decode p50/p95</dt><dd>{metric(virtual.decode_ms?.p50)}/{metric(virtual.decode_ms?.p95)} ms</dd></div>
               <div><dt>Write p50/p95</dt><dd>{metric(virtual.write_ms?.p50)}/{metric(virtual.write_ms?.p95)} ms</dd></div>
               <div><dt>Queue / restarts</dt><dd>{virtual.queue_depth}/1 · {virtual.pipeline_restarts}</dd></div>

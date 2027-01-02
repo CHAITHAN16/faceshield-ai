@@ -76,15 +76,30 @@ async def submit_avatar_frame(
     request: Request,
     x_frame_timestamp_ms: float = Header(..., alias="X-Frame-Timestamp-Ms"),
     x_dropped_frames: int = Header(default=0, alias="X-Dropped-Frames"),
+    x_canvas_capture_ms: float = Header(default=0.0, alias="X-Canvas-Capture-Ms"),
+    x_jpeg_encode_ms: float = Header(default=0.0, alias="X-Jpeg-Encode-Ms"),
+    x_previous_upload_rtt_ms: float = Header(default=0.0, alias="X-Previous-Upload-Rtt-Ms"),
+    x_canvas_capture_fps: float = Header(default=0.0, alias="X-Canvas-Capture-Fps"),
 ):
     if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "image/jpeg":
         raise HTTPException(status_code=415, detail="Virtual-camera frames must use image/jpeg.")
     content_length = request.headers.get("content-length")
     if content_length and content_length.isdigit() and int(content_length) > 8 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Rendered frame exceeds the 8 MiB limit.")
-    payload = await request.body()
+    payload = bytearray()
+    async for chunk in request.stream():
+        payload.extend(chunk)
+        if len(payload) > 8 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Rendered frame exceeds the 8 MiB limit.")
     try:
-        return await run_in_threadpool(virtual_camera.submit_jpeg, payload, x_frame_timestamp_ms, x_dropped_frames)
+        return await run_in_threadpool(
+            virtual_camera.submit_jpeg,
+            bytes(payload), x_frame_timestamp_ms, x_dropped_frames,
+            canvas_capture_ms=x_canvas_capture_ms,
+            jpeg_encode_ms=x_jpeg_encode_ms,
+            previous_upload_rtt_ms=x_previous_upload_rtt_ms,
+            canvas_capture_fps=x_canvas_capture_fps,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except VirtualCameraError as exc:
