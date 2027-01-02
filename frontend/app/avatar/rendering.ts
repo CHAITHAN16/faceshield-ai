@@ -14,7 +14,7 @@ export type AvatarTracking = {
   head_transform: number[] | null;
   face_position: { x: number; y: number };
   gaze: AvatarGaze;
-  facial: { expression?: string; expression_weight?: number; mouth?: { mouth_open?: number; visemes?: Record<string, number> } };
+  facial: { expression?: string; expression_weight?: number; lip_sync_status?: string; mouth?: { mouth_open?: number; visemes?: Record<string, number> } };
   inference_ms: number;
   capture_fps: number;
 };
@@ -35,7 +35,13 @@ export type AvatarModelInfo = {
   gaze_method: string;
 };
 
-type Loaded = { avatar: VRM; head: THREE.Object3D | null; base: THREE.Quaternion; neutral: THREE.Quaternion | null };
+type Loaded = {
+  avatar: VRM;
+  expressions: NonNullable<VRM["expressionManager"]>;
+  head: THREE.Object3D | null;
+  base: THREE.Quaternion;
+  neutral: THREE.Quaternion | null;
+};
 
 export class AvatarSceneRenderer {
   private renderer: THREE.WebGLRenderer;
@@ -130,7 +136,13 @@ export class AvatarSceneRenderer {
     (this.diagnostic.material as THREE.Material).dispose();
     this.root.add(avatar.scene);
     const head = avatar.humanoid?.getNormalizedBoneNode("head") ?? null;
-    this.loaded = { avatar, head, base: head?.quaternion.clone() ?? new THREE.Quaternion(), neutral: null };
+    this.loaded = {
+      avatar,
+      expressions: avatar.expressionManager,
+      head,
+      base: head?.quaternion.clone() ?? new THREE.Quaternion(),
+      neutral: null,
+    };
     this.expressionWeights = new Map(avatar.expressionManager.expressions.map((item) => [item.expressionName, 0]));
     this.blink = { left: false, right: false };
     this.gaze = { horizontal: 0, vertical: 0, left: { horizontal: 0, vertical: 0 }, right: { horizontal: 0, vertical: 0 } };
@@ -223,7 +235,7 @@ export class AvatarSceneRenderer {
         vertical: smoothToward(this.gaze.right.vertical, deadZone(rawGaze.right?.vertical ?? 0), delta, 18),
       },
     };
-    const hasGazeExpressions = loaded.avatar.expressionManager.expressions.some((item) => /look(left|right|up|down)|eyeLook/i.test(item.expressionName));
+    const hasGazeExpressions = loaded.expressions.expressions.some((item) => /look(left|right|up|down)|eyeLook/i.test(item.expressionName));
     const useLookAt = Boolean(loaded.avatar.lookAt);
     if (loaded.avatar.lookAt && useLookAt) {
       const angles = gazeLookAtAngles(this.gaze, loaded.avatar.lookAt.applier);
@@ -241,7 +253,7 @@ export class AvatarSceneRenderer {
       const sharpness = /blink/i.test(name) ? 30 : 16;
       const next = smoothToward(current, target, delta, sharpness);
       this.expressionWeights.set(name, next);
-      loaded.avatar.expressionManager.setValue(name, next);
+      loaded.expressions.setValue(name, next);
     }
     loaded.avatar.update(delta);
   }

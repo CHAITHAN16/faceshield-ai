@@ -1,6 +1,7 @@
 "use client";
 
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import styles from "./avatar.module.css";
 import { AvatarModelInfo, AvatarSceneRenderer, RenderMetrics } from "./rendering";
 import type { AvatarTracking } from "./rendering";
@@ -64,6 +65,8 @@ export default function AvatarStudio() {
   const [cameraDevice, setCameraDevice] = useState("/dev/video0");
   const [runtime, setRuntime] = useState(EMPTY_RUNTIME);
   const [virtual, setVirtual] = useState(EMPTY_VIRTUAL);
+  const [trackingView, setTrackingView] = useState<AvatarTracking | null>(null);
+  const [pendingDrops, setPendingDrops] = useState(0);
   const [model, setModel] = useState<AvatarModelInfo | null>(null);
   const [metrics, setMetrics] = useState<RenderMetrics>({
     fps: 0, render_ms: 0, inference_ms: 0, capture_fps: 0, state_age_ms: null, capture_to_render_ms: null,
@@ -93,7 +96,8 @@ export default function AvatarStudio() {
         rendererRef.current = null;
       };
     } catch (cause) {
-      setError(cause instanceof Error ? `WebGL preview unavailable: ${cause.message}` : "WebGL preview unavailable.");
+      const detail = cause instanceof Error ? `WebGL preview unavailable: ${cause.message}` : "WebGL preview unavailable.";
+      window.setTimeout(() => { if (mounted) setError(detail); }, 0);
     }
   }, []);
 
@@ -110,6 +114,7 @@ export default function AvatarStudio() {
         if (!mounted) return;
         const tracking = result.tracking as AvatarTracking;
         trackingRef.current = tracking;
+        setTrackingView(tracking);
         rendererRef.current?.setTracking(tracking);
         setRuntime(result.runtime as RuntimeStatus);
         setTrackerConnected(true);
@@ -118,6 +123,7 @@ export default function AvatarStudio() {
       } catch (cause) {
         if (!mounted || (cause instanceof DOMException && cause.name === "AbortError")) return;
         trackingRef.current = null;
+        setTrackingView(null);
         rendererRef.current?.setTracking(null);
         setTrackerConnected(false);
         setRuntime({ ...EMPTY_RUNTIME, state: "unavailable" });
@@ -172,6 +178,7 @@ export default function AvatarStudio() {
         captureSamples = captureSamples.filter((stamp) => now - stamp < 2000);
         if (outputPendingRef.current) {
           pendingDropsRef.current += 1;
+          setPendingDrops(pendingDropsRef.current);
         } else {
           outputPendingRef.current = true;
           const captureStarted = performance.now();
@@ -199,12 +206,14 @@ export default function AvatarStudio() {
             }
             if (!blob) {
               pendingDropsRef.current += 1;
+              setPendingDrops(pendingDropsRef.current);
               outputPendingRef.current = false;
               return;
             }
             const encodeMs = performance.now() - encodeStarted;
             const drops = pendingDropsRef.current;
             pendingDropsRef.current = 0;
+            setPendingDrops(0);
             const uploadStarted = performance.now();
             try {
               const response = await fetch("/api/avatar/virtual-camera/frame", {
@@ -227,6 +236,7 @@ export default function AvatarStudio() {
               latestUploadRttRef.current = performance.now() - uploadStarted;
             } catch (cause) {
               pendingDropsRef.current += 1;
+              setPendingDrops(pendingDropsRef.current);
               if (cause instanceof Error) setMessage(cause.message);
             } finally {
               outputPendingRef.current = false;
@@ -293,6 +303,7 @@ export default function AvatarStudio() {
       setVirtual(status);
       sendOutputRef.current = true;
       pendingDropsRef.current = 0;
+      setPendingDrops(0);
       setMessage("Virtual-camera writer started; waiting for the first rendered frame.");
     } catch (cause) {
       sendOutputRef.current = false;
@@ -314,8 +325,8 @@ export default function AvatarStudio() {
   return (
     <main className={styles.page}>
       <header className={styles.header}>
-        <a href="/" className={styles.brand}>FaceShield <span>AI</span></a>
-        <a href="/" className={styles.back}>Back to FaceShield</a>
+        <Link href="/" className={styles.brand}>FaceShield <span>AI</span></Link>
+        <Link href="/" className={styles.back}>Back to FaceShield</Link>
       </header>
       <section className={styles.intro}>
         <p className={styles.eyebrow}>LOCAL AVATAR STUDIO</p>
@@ -372,7 +383,7 @@ export default function AvatarStudio() {
               <div><dt>Capture → render</dt><dd>{metric(metrics.capture_to_render_ms, 0)} ms</dd></div>
               <div><dt>Virtual output</dt><dd>{metric(virtual.fps)} FPS</dd></div>
               <div><dt>Canvas / upload</dt><dd>{metric(virtual.canvas_capture_fps)} / {metric(virtual.upload_fps)} FPS</dd></div>
-              <div><dt>Output dropped</dt><dd>{virtual.dropped_frames + pendingDropsRef.current}</dd></div>
+              <div><dt>Output dropped</dt><dd>{virtual.dropped_frames + pendingDrops}</dd></div>
               <div><dt>Canvas capture p50/p95</dt><dd>{metric(virtual.canvas_capture_ms?.p50)}/{metric(virtual.canvas_capture_ms?.p95)} ms</dd></div>
               <div><dt>JPEG encode p50/p95</dt><dd>{metric(virtual.jpeg_encode_ms?.p50)}/{metric(virtual.jpeg_encode_ms?.p95)} ms</dd></div>
               <div><dt>Upload RTT p50/p95</dt><dd>{metric(virtual.upload_rtt_ms?.p50)}/{metric(virtual.upload_rtt_ms?.p95)} ms</dd></div>
@@ -385,10 +396,10 @@ export default function AvatarStudio() {
           <div className={styles.card}>
             <h2>Tracking signals</h2>
             <dl className={styles.metrics}>
-              <div><dt>Expression</dt><dd>{trackingRef.current?.facial.expression ?? "neutral"}</dd></div>
-              <div><dt>Left / right blink</dt><dd>{(trackingRef.current?.blendshapes.eyeBlinkLeft ?? 0).toFixed(2)} / {(trackingRef.current?.blendshapes.eyeBlinkRight ?? 0).toFixed(2)}</dd></div>
-              <div><dt>Gaze H / V</dt><dd>{(trackingRef.current?.gaze.horizontal ?? 0).toFixed(2)} / {(trackingRef.current?.gaze.vertical ?? 0).toFixed(2)}</dd></div>
-              <div><dt>Mouth</dt><dd>{trackingRef.current?.facial.lip_sync_status ?? "Waiting"}</dd></div>
+              <div><dt>Expression</dt><dd>{trackingView?.facial.expression ?? "neutral"}</dd></div>
+              <div><dt>Left / right blink</dt><dd>{(trackingView?.blendshapes.eyeBlinkLeft ?? 0).toFixed(2)} / {(trackingView?.blendshapes.eyeBlinkRight ?? 0).toFixed(2)}</dd></div>
+              <div><dt>Gaze H / V</dt><dd>{(trackingView?.gaze.horizontal ?? 0).toFixed(2)} / {(trackingView?.gaze.vertical ?? 0).toFixed(2)}</dd></div>
+              <div><dt>Mouth</dt><dd>{trackingView?.facial.lip_sync_status ?? "Waiting"}</dd></div>
               <div><dt>Camera reconnects</dt><dd>{runtime.reconnects}</dd></div>
             </dl>
           </div>

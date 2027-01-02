@@ -13,9 +13,12 @@ export function updateBlinkState(blendshapes?: Record<string, number>, previous?
 };
 export function gazeLookAtAngles(gaze: AvatarGaze, applier?: unknown): { yaw: number; pitch: number };
 export function mapAvatarExpressions(
-  tracking: Record<string, any>,
+  tracking: {
+    blendshapes?: Record<string, number>;
+    facial?: { expression?: string; expression_weight?: number; mouth?: { visemes?: Record<string, number> } };
+  },
   availableNames: string[],
   blinkValues?: { left: number; right: number },
   gaze?: AvatarGaze,
 ): Record<string, number>;
-export function isTrackingFresh(tracking: Record<string, any>, nowMs?: number, maxAgeMs?: number): boolean;
+export function isTrackingFresh(tracking: { face_detected?: boolean; generated_unix_ms?: number }, nowMs?: number, maxAgeMs?: number): boolean;

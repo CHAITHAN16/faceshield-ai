@@ -44,10 +44,10 @@ export function mapAvatarExpressions(tracking, availableNames, blinkValues, gaze
   };
   const shapes = tracking?.blendshapes ?? {};
   const facial = tracking?.facial ?? {};
-  set(["blinkLeft", "blink_left", "blinkL", "blink_l", "eyeBlinkLeft", "Blink_L"], blinkValues?.left ?? shapes.eyeBlinkLeft);
-  set(["blinkRight", "blink_right", "blinkR", "blink_r", "eyeBlinkRight", "Blink_R"], blinkValues?.right ?? shapes.eyeBlinkRight);
-  const hasLeft = findExpression(available, ["blinkLeft", "blink_left", "blinkL", "blink_l", "eyeBlinkLeft", "Blink_L"]);
-  const hasRight = findExpression(available, ["blinkRight", "blink_right", "blinkR", "blink_r", "eyeBlinkRight", "Blink_R"]);
+  set(["blinkLeft", "blink_left", "blinkL", "blink_l", "eyeBlinkLeft", "EyeBlink_L", "Blink_L"], blinkValues?.left ?? shapes.eyeBlinkLeft);
+  set(["blinkRight", "blink_right", "blinkR", "blink_r", "eyeBlinkRight", "EyeBlink_R", "Blink_R"], blinkValues?.right ?? shapes.eyeBlinkRight);
+  const hasLeft = findExpression(available, ["blinkLeft", "blink_left", "blinkL", "blink_l", "eyeBlinkLeft", "EyeBlink_L", "Blink_L"]);
+  const hasRight = findExpression(available, ["blinkRight", "blink_right", "blinkR", "blink_r", "eyeBlinkRight", "EyeBlink_R", "Blink_R"]);
   if (!hasLeft || !hasRight) set(["blink", "eyeBlink"], Math.max(blinkValues?.left ?? 0, blinkValues?.right ?? 0));
 
   const visemes = facial.mouth?.visemes ?? {};
