@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import logging
-import math
-
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -91,7 +89,3 @@ async def submit_avatar_frame(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except VirtualCameraError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-
-
-def validate_frame_timestamp(value: float) -> bool:
-    return math.isfinite(value) and value > 0

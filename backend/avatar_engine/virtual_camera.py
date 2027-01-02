@@ -205,8 +205,13 @@ class VirtualCameraOutput:
                     if process.stdin is None:
                         raise VirtualCameraError("GStreamer input pipe closed.")
                     write_started = time.perf_counter_ns()
-                    process.stdin.write(memoryview(rgb).cast("B"))
-                    process.stdin.flush()
+                    payload = memoryview(rgb).cast("B")
+                    offset = 0
+                    while offset < len(payload):
+                        written = process.stdin.write(payload[offset:])
+                        if not written:
+                            raise BrokenPipeError("GStreamer stopped accepting avatar frames.")
+                        offset += written
                     write_ms = (time.perf_counter_ns() - write_started) / 1_000_000
                     now = time.monotonic()
                     with self._lock:

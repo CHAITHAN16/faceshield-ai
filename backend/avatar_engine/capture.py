@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import re
 
 import cv2
 
@@ -20,8 +21,7 @@ class CameraSettings:
     fps: int = 30
 
     def validate(self) -> "CameraSettings":
-        device_name = Path(self.device).name
-        if not (device_name.startswith("video") and device_name[5:].isdigit()) and not self.device.startswith("/dev/v4l/by-id/"):
+        if not (re.fullmatch(r"/dev/video\d+", self.device) or self.device.startswith("/dev/v4l/by-id/")):
             raise ValueError("Camera device must be /dev/videoN or a /dev/v4l/by-id/... path.")
         if any(value <= 0 or value > 4096 for value in (self.width, self.height)):
             raise ValueError("Camera width and height must be between 1 and 4096 pixels.")

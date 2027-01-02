@@ -10,6 +10,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
+from backend.avatar_engine.api import router as avatar_router
 from backend.services.face_detection import FaceDetectionError, detect_faces
 from backend.services.identity_protection import ProtectionError, evaluate_protected_image, protect_image
 from backend.services.image_deepfake import ImageDeepfakeError, analyze_image
@@ -35,6 +36,7 @@ app = FastAPI(
 )
 
 logger = logging.getLogger(__name__)
+app.include_router(avatar_router)
 
 # Retain the original module constant for existing imports and callers.
 MAX_FILE_SIZE = MAX_IMAGE_UPLOAD_BYTES
