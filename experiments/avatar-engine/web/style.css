@@ -1,0 +1,73 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #0b1018;
+  color: #edf3fb;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: radial-gradient(ellipse at 25% -10%, #1d2c42, transparent 45%), #0b1018; }
+button, .file-button { font: inherit; }
+.app-shell { width: min(1440px, 100%); margin: 0 auto; padding: 24px clamp(16px, 3vw, 42px) 36px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 20px; }
+.eyebrow { margin: 0 0 7px; color: #8ca4be; font-size: 10px; font-weight: 750; letter-spacing: .14em; }
+h1, h2, p { margin-top: 0; }
+h1 { margin-bottom: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.04em; }
+h1 span { color: #8fb8ff; font-weight: 500; }
+.status-pill, .mini-status { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #273447; border-radius: 999px; padding: 8px 12px; color: #a8b9ce; background: #131d2a; font-size: 12px; white-space: nowrap; }
+.status-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #718096; }
+.status-pill.connected::before { background: #4ed6a0; box-shadow: 0 0 12px #4ed6a0; }
+.status-pill.error::before { background: #ff7b72; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 350px); gap: 18px; align-items: start; }
+.preview-panel, .card { border: 1px solid #263447; border-radius: 16px; background: rgba(17, 25, 37, .92); box-shadow: 0 18px 50px rgba(0, 0, 0, .16); }
+.preview-panel { overflow: hidden; }
+.stage { position: relative; width: 100%; min-height: 400px; height: min(72vh, 760px); background: #10151f; }
+#avatar-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#ai-avatar-disclosure { position: absolute; z-index: 2; top: 16px; left: 16px; border: 1px solid rgba(173, 202, 241, .9); border-radius: 11px; padding: 9px 15px; color: #fff; background: rgba(9, 15, 23, .92); font-size: 14px; font-weight: 750; letter-spacing: .06em; pointer-events: none; }
+.empty-avatar { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #d9e4f3; pointer-events: none; text-align: center; }
+.empty-avatar[hidden] { display: none; }
+.empty-avatar strong { font-size: 16px; }
+.empty-avatar span, .muted { color: #8394aa; font-size: 12px; line-height: 1.5; }
+.placeholder-icon { display: grid; width: 54px; height: 54px; place-items: center; margin-bottom: 8px; border: 1px solid #3f5269; border-radius: 18px; color: #96b9ea; font-size: 30px; background: #172337; }
+.error-banner { padding: 12px 16px; border-top: 1px solid #542e35; color: #ffb4ad; background: #28171c; font-size: 13px; }
+.error-banner[hidden] { display: none; }
+.control-panel { display: flex; flex-direction: column; gap: 14px; }
+.card { padding: 17px; }
+.card-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 15px; }
+.card-heading h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+.mini-status { max-width: 145px; overflow: hidden; text-overflow: ellipsis; padding: 6px 9px; font-size: 10px; }
+.file-button { display: flex; width: 100%; min-height: 40px; align-items: center; justify-content: center; border: 1px solid #477cc0; border-radius: 9px; color: #e8f1ff; background: #234b7c; font-size: 12px; font-weight: 700; cursor: pointer; }
+.file-button:hover { background: #2c5c95; }
+#avatar-file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+#avatar-file:focus-visible + .muted { outline: 2px solid #83b4ff; }
+.avatar-card > .muted { margin: 9px 0 0; overflow-wrap: anywhere; }
+.expression-wrap { margin-top: 18px; padding-top: 14px; border-top: 1px solid #253246; }
+.expression-wrap p { margin: 6px 0 0; overflow-wrap: anywhere; }
+.expression-wrap p { white-space: pre-wrap; }
+.metrics-card { padding-bottom: 13px; }
+.face-dot { width: 11px; height: 11px; border-radius: 50%; background: #667589; }
+.face-dot.detected { background: #50d4a0; box-shadow: 0 0 14px #50d4a0; }
+.metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; margin: 0; }
+.metrics-grid div { min-width: 0; padding: 10px; border: 1px solid #223044; border-radius: 9px; background: #121c2a; }
+.metrics-grid dt { margin-bottom: 5px; color: #8fa1b8; font-size: 10px; }
+.metrics-grid dd { margin: 0; color: #eaf3ff; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; }
+.metrics-card .muted { margin: 13px 0 0; font-size: 10px; }
+.tracking-debug { margin-top: 12px; border-top: 1px solid #253246; padding-top: 10px; }
+.tracking-debug summary { color: #9eb3cd; font-size: 11px; cursor: pointer; }
+.debug-grid { display: grid; gap: 7px; margin: 10px 0 0; }
+.debug-grid div { display: flex; justify-content: space-between; gap: 8px; }
+.debug-grid dt { color: #8fa1b8; font-size: 10px; }
+.debug-grid dd { margin: 0; color: #eaf3ff; font-size: 10px; font-variant-numeric: tabular-nums; text-align: right; }
+.privacy-note { margin: 1px 2px; color: #8d9db1; font-size: 11px; line-height: 1.55; }
+.stop-button { min-height: 38px; border: 1px solid #374354; border-radius: 9px; color: #c1cbd8; background: #151d29; cursor: pointer; }
+.stop-button:hover { border-color: #687a91; color: #fff; }
+.virtual-camera-metrics { margin-bottom: 12px; }
+.virtual-camera-error { margin: 8px 0 0; color: #ffb4ad; overflow-wrap: anywhere; }
+.virtual-camera-error[hidden] { display: none; }
+.virtual-camera-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.camera-button { min-height: 38px; border: 1px solid #477cc0; border-radius: 9px; color: #e8f1ff; background: #234b7c; cursor: pointer; }
+.camera-button:hover { background: #2c5c95; }
+.camera-button:disabled, .stop-button:disabled { opacity: .48; cursor: default; }
+@media (max-width: 900px) { .workspace { grid-template-columns: 1fr; } .stage { height: min(62vh, 620px); } .control-panel { display: grid; grid-template-columns: 1fr 1fr; align-items: start; } .privacy-note, .stop-button { grid-column: 1 / -1; } }
+@media (max-width: 600px) { .app-shell { padding-top: 15px; } .workspace { gap: 12px; } .stage { min-height: 340px; height: 54vh; } .control-panel { display: flex; } .status-pill { font-size: 10px; padding: 7px 9px; } }

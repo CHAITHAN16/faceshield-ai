@@ -1,5 +1,6 @@
 # Virtual environment
 .venv/
+web/node_modules/
 
 # Downloaded ML models (re-downloadable, too large for git)
 models/

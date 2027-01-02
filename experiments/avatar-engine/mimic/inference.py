@@ -1,89 +1,118 @@
-import os
 import math
+import queue
 import time
-from dataclasses import dataclass, field
+from pathlib import Path
+from multiprocessing.queues import Queue
+from typing import Any
 
 import cv2
-from mimic.capture import FaceResult, get_timestamp
-import numpy as np
 import mediapipe as mp
+import numpy as np
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
-from multiprocessing import Queue
+from mimic.capture import FaceResult, SceneFrame, get_timestamp
+from mimic.runtime import build_tracking_message, put_latest
 
-MODEL_PATH = "models/face_landmarker.task"
+MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "face_landmarker.task"
+
 
 def head_tilt(landmarks) -> float:
     """Returns head roll in degrees. Positive = tilted right."""
-    left  = landmarks[33]   # left eye outer corner
-    right = landmarks[263]  # right eye outer corner
-    dx = right.x - left.x
-    dy = right.y - left.y
-    return math.degrees(math.atan2(dy, dx))
+    left = landmarks[33]
+    right = landmarks[263]
+    return math.degrees(math.atan2(right.y - left.y, right.x - left.x))
 
-def face_scale(landmarks, w: int, h: int) -> float:
-    top    = landmarks[10]   # forehead
-    bottom = landmarks[152]  # chin
-    dx = (bottom.x - top.x) * w
-    dy = (bottom.y - top.y) * h
+
+def face_scale(landmarks, width: int, height: int) -> float:
+    top = landmarks[10]
+    bottom = landmarks[152]
+    dx = (bottom.x - top.x) * width
+    dy = (bottom.y - top.y) * height
     return math.hypot(dx, dy) / 120
 
+
 class FaceLandmarker:
-    def __init__(self, model_path: str = MODEL_PATH):
-        base_options = python.BaseOptions(model_asset_path=model_path)
+    def __init__(self, model_path: str | Path = MODEL_PATH):
+        model_path = Path(model_path).expanduser().resolve()
+        if not model_path.is_file():
+            raise FileNotFoundError(
+                f"MediaPipe model not found at {str(model_path)!r}. Obtain the approved face_landmarker.task "
+                "separately; this program does not download model files."
+            )
+        base_options = python.BaseOptions(
+            model_asset_path=model_path,
+            delegate=python.BaseOptions.Delegate.CPU,
+        )
         options = vision.FaceLandmarkerOptions(
             base_options=base_options,
             running_mode=vision.RunningMode.VIDEO,
             output_face_blendshapes=True,
+            output_facial_transformation_matrixes=True,
             num_faces=1,
         )
-        devnull = os.open(os.devnull, os.O_WRONLY)
-        old_stderr = os.dup(2)
-        os.dup2(devnull, 2)
-        os.close(devnull)
-        try:
-            self._detector = vision.FaceLandmarker.create_from_options(options)
-        finally:
-            os.dup2(old_stderr, 2)
-            os.close(old_stderr)
-        self._start = time.monotonic()
+        self._detector = vision.FaceLandmarker.create_from_options(options)
 
-    def process(self, frame: np.ndarray, timestamp: int) -> FaceResult | None:
-        """Process a BGR frame; returns landmarks + blendshapes or None if no face found."""
+    def process(self, frame, timestamp: int) -> FaceResult | None:
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
         result = self._detector.detect_for_video(mp_image, timestamp)
-
         if not result.face_landmarks:
             return None
 
         blendshapes: dict[str, float] = {}
         if result.face_blendshapes:
-            for category in result.face_blendshapes[0]:
-                blendshapes[category.category_name] = category.score
-
-        h, w = frame.shape[:2]
-        lms = result.face_landmarks[0]
-        tilt = head_tilt(lms)
-        scale = face_scale(lms, w, h)
-        nose_x = int(lms[168].x * w)
-        nose_y = int(lms[168].y * h)
-        return FaceResult(landmarks=lms, blendshapes=blendshapes, tilt=tilt, scale=scale, nose_x=nose_x, nose_y=nose_y)
+            blendshapes = {item.category_name: float(item.score) for item in result.face_blendshapes[0]}
+        height, width = frame.shape[:2]
+        landmarks = result.face_landmarks[0]
+        transform = None
+        if result.facial_transformation_matrixes:
+            matrix = np.asarray(result.facial_transformation_matrixes[0], dtype=np.float64)
+            if matrix.shape == (4, 4) and np.isfinite(matrix).all():
+                transform = matrix.reshape(-1).tolist()
+        return FaceResult(
+            landmarks=landmarks,
+            blendshapes=blendshapes,
+            tilt=head_tilt(landmarks),
+            scale=face_scale(landmarks, width, height),
+            nose_x=int(landmarks[168].x * width),
+            nose_y=int(landmarks[168].y * height),
+            head_transform=transform,
+        )
 
     def close(self) -> None:
         self._detector.close()
 
-def inference_worker(frames_in: Queue, qout: Queue) -> None:
-    landmarker = FaceLandmarker()
-    print("Inference worker started.")
+
+def inference_worker(
+    frames_in: Queue,
+    qout: Queue,
+    stop_event: Any,
+    dropped_counter: Any,
+    error_queue: Any,
+    model_path: str | Path = MODEL_PATH,
+) -> None:
+    landmarker = None
+    sequence = 0
     try:
-        while True:
-            video_frame = frames_in.get()
+        landmarker = FaceLandmarker(model_path)
+        print("Inference worker started.", flush=True)
+        while not stop_event.is_set():
+            try:
+                video_frame: SceneFrame = frames_in.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            started = time.monotonic_ns()
             result = landmarker.process(video_frame.data, video_frame.captured_stamp)
-            timestamp = get_timestamp()
-            video_frame.inference_phase = timestamp - video_frame.captured_stamp
-            video_frame.face = result
-            qout.put(video_frame)
+            inference_ms = (time.monotonic_ns() - started) / 1_000_000
+            sequence += 1
+            message = build_tracking_message(video_frame, result, inference_ms, sequence)
+            if not put_latest(qout, message, stop_event, dropped_counter):
+                break
+    except Exception as exc:
+        put_latest(error_queue, {"worker": "inference", "error": str(exc)}, None)
+        stop_event.set()
     finally:
-        landmarker.close()
+        if landmarker is not None:
+            landmarker.close()
+        qout.cancel_join_thread()
