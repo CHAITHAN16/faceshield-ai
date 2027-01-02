@@ -76,7 +76,7 @@ def test_face_tracker_returns_pose_blendshapes_gaze_and_expression(monkeypatch, 
     )
     monkeypatch.setattr("backend.avatar_engine.tracking.vision.FaceLandmarker.create_from_options", lambda _options: detector)
     tracker = FaceLandmarkTracker(model)
-    result = tracker.process(np.zeros((48, 64, 3), dtype=np.uint8), 3, 1234.0)
+    result = tracker.process(np.zeros((48, 64, 3), dtype=np.uint8), 3, 1234.0, 9999.0)
     assert result.face_detected
     assert result.face_position == {"x": 0.42, "y": 0.63}
     assert len(result.head_transform) == 16
@@ -93,7 +93,7 @@ def test_face_tracker_returns_neutral_observation_without_face(monkeypatch, tmp_
     detector = Mock()
     detector.detect_for_video.return_value = SimpleNamespace(face_landmarks=[], face_blendshapes=[], facial_transformation_matrixes=[])
     monkeypatch.setattr("backend.avatar_engine.tracking.vision.FaceLandmarker.create_from_options", lambda _options: detector)
-    result = FaceLandmarkTracker(model).process(np.zeros((48, 64, 3), dtype=np.uint8), 4, 1235.0)
+    result = FaceLandmarkTracker(model).process(np.zeros((48, 64, 3), dtype=np.uint8), 4, 1235.0, 10000.0)
     assert result.face_detected is False
     assert result.blendshapes == {}
     assert result.head_transform is None

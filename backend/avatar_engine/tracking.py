@@ -26,6 +26,7 @@ class TrackerError(RuntimeError):
 class TrackingObservation:
     sequence: int
     captured_monotonic_ms: float
+    captured_unix_ms: float
     generated_unix_ms: float
     face_detected: bool
     blendshapes: dict[str, float]
@@ -42,7 +43,7 @@ class TrackingObservation:
             "protocol_version": 1,
             "sequence": self.sequence,
             "capture_timestamp_ms": self.captured_monotonic_ms,
-            "capture_unix_ms": self.generated_unix_ms,
+            "capture_unix_ms": self.captured_unix_ms,
             "generated_unix_ms": self.generated_unix_ms,
             "face_detected": self.face_detected,
             "confidence": None,
@@ -77,7 +78,9 @@ class FaceLandmarkTracker:
         except Exception as exc:
             raise TrackerError(f"Could not initialize MediaPipe Face Landmarker: {exc}") from exc
 
-    def process(self, frame: np.ndarray, sequence: int, captured_monotonic_ms: float) -> TrackingObservation:
+    def process(
+        self, frame: np.ndarray, sequence: int, captured_monotonic_ms: float, captured_unix_ms: float | None = None
+    ) -> TrackingObservation:
         if frame is None or frame.ndim != 3 or frame.shape[2] != 3:
             raise ValueError("Expected a BGR webcam frame with three channels.")
         height, width = frame.shape[:2]
@@ -90,9 +93,10 @@ class FaceLandmarkTracker:
             raise TrackerError(f"MediaPipe frame inference failed: {exc}") from exc
         inference_ms = (time.perf_counter_ns() - started) / 1_000_000
         now_ms = time.time_ns() / 1_000_000
+        capture_wall_ms = captured_unix_ms if captured_unix_ms is not None else now_ms
         if not result.face_landmarks:
             return TrackingObservation(
-                sequence, captured_monotonic_ms, now_ms, False, {}, None,
+                sequence, captured_monotonic_ms, capture_wall_ms, now_ms, False, {}, None,
                 {"x": 0.5, "y": 0.5}, gaze_from_blendshapes({}),
                 analyze_expressions({}), inference_ms, width, height,
             )
@@ -114,6 +118,7 @@ class FaceLandmarkTracker:
         return TrackingObservation(
             sequence=sequence,
             captured_monotonic_ms=captured_monotonic_ms,
+            captured_unix_ms=capture_wall_ms,
             generated_unix_ms=now_ms,
             face_detected=True,
             blendshapes=blendshapes,

@@ -147,6 +147,7 @@ class AvatarRuntime:
                     while not self._stop.is_set():
                         frame = capture.read()
                         stamp = time.monotonic() * 1000.0
+                        captured_unix_ms = time.time_ns() / 1_000_000
                         if previous_capture is not None and stamp > previous_capture:
                             fps = 1000.0 / (stamp - previous_capture)
                             with self._lock:
@@ -157,7 +158,7 @@ class AvatarRuntime:
                         with self._lock:
                             self._sequence += 1
                             sequence = self._sequence
-                        observation = tracker.process(frame, sequence, stamp)
+                        observation = tracker.process(frame, sequence, stamp, captured_unix_ms)
                         with self._lock:
                             self._state = {**observation.as_dict(), "capture_fps": self._capture_fps, "runtime_state": "running"}
                 except Exception as exc:

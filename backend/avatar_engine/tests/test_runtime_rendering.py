@@ -34,10 +34,11 @@ class LoopCapture:
 
 
 class LoopTracker:
-    def process(self, frame, sequence, stamp):
+    def process(self, frame, sequence, stamp, captured_unix_ms=None):
         return TrackingObservation(
             sequence=sequence,
             captured_monotonic_ms=stamp,
+            captured_unix_ms=captured_unix_ms or time.time_ns() / 1_000_000,
             generated_unix_ms=time.time_ns() / 1_000_000,
             face_detected=True,
             blendshapes={"jawOpen": 0.2},
