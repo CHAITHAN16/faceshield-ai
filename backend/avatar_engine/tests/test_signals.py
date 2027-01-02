@@ -16,6 +16,21 @@ def test_gaze_keeps_left_and_right_axes_and_averages_them():
     assert gaze["vertical"] == 0.1
 
 
+def test_gaze_subject_left_right_up_down_and_neutral_conventions():
+    # Positive horizontal means the subject looks left; positive vertical means up.
+    subject_left = gaze_from_blendshapes({"eyeLookOutLeft": 1, "eyeLookInRight": 1})
+    subject_right = gaze_from_blendshapes({"eyeLookInLeft": 1, "eyeLookOutRight": 1})
+    up = gaze_from_blendshapes({"eyeLookUpLeft": 1, "eyeLookUpRight": 1})
+    down = gaze_from_blendshapes({"eyeLookDownLeft": 1, "eyeLookDownRight": 1})
+    neutral = gaze_from_blendshapes({})
+
+    assert subject_left["horizontal"] == 1
+    assert subject_right["horizontal"] == -1
+    assert up["vertical"] == 1
+    assert down["vertical"] == -1
+    assert neutral["horizontal"] == neutral["vertical"] == 0
+
+
 def test_expression_classifier_covers_six_requested_states():
     cases = [
         ({"mouthSmileLeft": 1, "mouthSmileRight": 1}, "happy"),

@@ -3,7 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRM, VRMUtils } from "@pixiv/three-vrm";
 import { gazeLookAtAngles, isTrackingFresh, mapAvatarExpressions, smoothToward, updateBlinkState } from "./signals.mjs";
 import type { AvatarGaze } from "./signals.mjs";
-import { mapHeadRotation, matrixFromRowMajor } from "./head-pose";
+import { HeadPoseCalibration, mapHeadRotation, matrixFromRowMajor } from "./head-pose";
 import { readLocalVrm } from "./vrm-file";
 
 export type AvatarTracking = {
@@ -40,7 +40,7 @@ type Loaded = {
   expressions: NonNullable<VRM["expressionManager"]>;
   head: THREE.Object3D | null;
   base: THREE.Quaternion;
-  neutral: THREE.Quaternion | null;
+  calibration: HeadPoseCalibration;
 };
 
 export class AvatarSceneRenderer {
@@ -141,7 +141,7 @@ export class AvatarSceneRenderer {
       expressions: avatar.expressionManager,
       head,
       base: head?.quaternion.clone() ?? new THREE.Quaternion(),
-      neutral: null,
+      calibration: new HeadPoseCalibration(),
     };
     this.expressionWeights = new Map(avatar.expressionManager.expressions.map((item) => [item.expressionName, 0]));
     this.blink = { left: false, right: false };
@@ -209,16 +209,15 @@ export class AvatarSceneRenderer {
     if (loaded.head) {
       let target = loaded.base;
       const matrix = face?.head_transform ? matrixFromRowMajor(face.head_transform) : null;
+      let rotation: THREE.Quaternion | null = null;
       if (matrix) {
         const position = new THREE.Vector3();
-        const rotation = new THREE.Quaternion();
+        rotation = new THREE.Quaternion();
         const scale = new THREE.Vector3();
         matrix.decompose(position, rotation, scale);
-        loaded.neutral ??= rotation.clone();
-        target = mapHeadRotation(rotation, loaded.neutral, loaded.base);
-      } else {
-        loaded.neutral = null;
       }
+      const neutral = loaded.calibration.observe(rotation);
+      if (rotation && neutral) target = mapHeadRotation(rotation, neutral, loaded.base);
       loaded.head.quaternion.slerp(target, 1 - Math.exp(-12 * delta));
     }
     const rawGaze = face?.gaze ?? { horizontal: 0, vertical: 0, left: { horizontal: 0, vertical: 0 }, right: { horizontal: 0, vertical: 0 } };
